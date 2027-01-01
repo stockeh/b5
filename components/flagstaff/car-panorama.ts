@@ -348,6 +348,17 @@ ${pick(`        // Mature ponderosas keep a broad, rounded crown (forest-model.t
   const stage = new THREE.Scene();
   stage.add(backdrop, grove);
   const lens = new THREE.PerspectiveCamera();
+  // These two reflection shaders only depend on this private stage.
+  // Queue them during assembly, well before the first sky bake draws.
+  if (mobile && renderer.extensions.has("KHR_parallel_shader_compile")) {
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.compile(stage, lens);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+  }
 
   let canopy: { data: ArrayLike<number>; w: number; h: number; b: THREE.Vector4 } | undefined;
   let disposed = false;

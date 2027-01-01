@@ -5,16 +5,34 @@ import { root, source } from "./test-source.mjs";
 import * as THREE from "three";
 
 const { survey } = await source("survey");
+const { readElevation } = await source("height-codec");
 const { terrain } = await source("terrain");
 const { roadBank } = await source("road-bank");
 const { triangulatedHeight } = await source("terrain-grade");
 const { meters } = await source("course");
 
 globalThis.fetch = async (path) => new Response(readFileSync(new URL(path.slice(1), root)));
-const data = await survey(new AbortController().signal);
+const signal = new AbortController().signal;
+const data = await survey(signal);
 const { readBoulder } = await source("boulder");
-const basin = await readBoulder(new AbortController().signal);
-const { eachCrown, rootOcclusion } = await source("forest-shadows");
+const basin = await readBoulder(signal);
+// Compare streaming decode to the single-chunk fallback. The first grid
+// crosses both row and byte-plane boundaries inside a native gzip chunk.
+const { width, height } = data.grids[0];
+const grid = "/flagstaff/elevation.dem";
+const native = globalThis.DecompressionStream;
+try {
+  globalThis.DecompressionStream = undefined;
+  assert.deepEqual(await readElevation(grid, width, height, signal), data.grids[0].data);
+  assert.deepEqual(await readBoulder(signal), basin);
+} finally {
+  globalThis.DecompressionStream = native;
+}
+await assert.rejects(readElevation(grid, width, height, AbortSignal.abort()), { name: "AbortError" });
+await assert.rejects(readElevation(grid, width + 0.5, height, signal), /Invalid elevation dimensions/);
+await assert.rejects(readElevation(grid, 1, 1, signal), /Excess elevation data/);
+await assert.rejects(readElevation(grid, width, height + 1, signal), /Incomplete elevation data/);
+const { canopyData, eachCrown, rootOcclusion } = await source("forest-shadows");
 const { plainsProfile } = await source("atmosphere");
 const summits = [[-154.5,3290.5,2215], [-65.5,3350.5,2163], [-41.5,3609.5,2206.5]];
 for (const [x,z,y] of summits) {
@@ -30,7 +48,19 @@ function checkCrown(x, z, height, diameter) {
     assert(Math.hypot(x-cx,z-cz) > r + diameter/2, `Crown overlaps sandstone at ${x}, ${z}`);
   }
 }
-eachCrown(new DataView(await (await fetch("/flagstaff/forest/trees.bin")).arrayBuffer()),checkCrown);
+const inventory = {
+  signal,
+  request(path, options) {
+    assert.equal(path, "/flagstaff/forest/trees.bin");
+    assert.equal(options.signal, signal);
+    return fetch(path);
+  },
+};
+const trees = canopyData(inventory);
+assert.equal(canopyData(inventory), trees, "Forest and terrain must share the in-flight tree request");
+eachCrown(await trees, checkCrown);
+// A zero-height tree must never enter the height-dependent shadow loop.
+eachCrown(new DataView(new ArrayBuffer(6)), (_x, _z, h) => assert(h > 0));
 const { crowns, roofs } = basin;
 for (let i = 0; i < crowns.byteLength; i += 6) {
   checkCrown(crowns.getInt16(i,true)/4, crowns.getInt16(i+2,true)/4,
@@ -172,6 +202,7 @@ function checkTriangles(geometry, bins, eye) {
 }
 
 for (const mobile of [false, true]) {
+  let uploaded;
   const world = {
     ...data,
     mobile,
@@ -180,9 +211,16 @@ for (const mobile of [false, true]) {
     sunDirection: new THREE.Vector3(0.8, 0.5, 0.5),
     photo: () => new THREE.Texture(),
     texture: () => new THREE.Texture(),
+    renderer: mobile ? {
+      initTexture(texture) {
+        assert.equal(texture.image.data.byteLength, texture.image.width * texture.image.height * 4);
+        uploaded = texture;
+      },
+    } : undefined,
   };
   const vehicle = new THREE.Group();
   const layer = await terrain(world, vehicle, basin.exposure);
+  if (mobile) assert.equal(uploaded.image.data, null, "Release the relief atlas after upload");
   const slabs = world.scene.getObjectByName("First, Second and Third Flatirons").geometry;
   const xyz = slabs.attributes.position;
   assert.equal(slabs.index.array.at(-1), xyz.count - 1, "Fit every slab vertex in the index buffer");

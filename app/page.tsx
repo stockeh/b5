@@ -14,9 +14,8 @@ export const metadata = pageMetadata(
 );
 
 const car = ["/b5/rebuilt.glb", "/b5/upholstery.webp"];
-const sky = ["sky.webp", "probe.webp"];
 const landscape = [
-  "rocks.glb", "forest/trees.bin", "boulder.bin", "elevation.json", "route.json", "signs.json", "stars.bin",
+  "sky.webp", "probe.webp", "rocks.glb", "forest/trees.bin", "boulder.bin", "elevation.json", "route.json", "signs.json", "stars.bin",
   ...elevation.grids.map((grid) => grid.packed),
 ];
 // Only the earlier trees (`?trees=0`) fetch the bough atlas, on demand.
@@ -29,14 +28,22 @@ function bytes(paths: string[]) {
 }
 const sizes = {
   shared: bytes([
-    ...car, ...["relief.webp", ...sky, ...landscape].map(name => "/flagstaff/" + name),
+    ...car, ...["relief.webp", ...landscape].map(name => "/flagstaff/" + name),
     ...images.filter(image => !image.small).map(image => image.full),
   ]),
   desktop: bytes(images.filter(image => image.small).map(image => image.full)),
   mobile: bytes(images.flatMap(image => image.small ? [image.small] : [])),
   scan: bytes(["/b5/assemblies.glb", "/b5/quattro.glb"]),
 };
-const meter = readFileSync("app/asset-meter.js", "utf8") + "\n;" + readFileSync("app/smooth-meter.js", "utf8");
+// Start before hydration, and expose the same meter to a replacement canvas
+// after WebGL context loss. Each attempt gets its own DOM and observers.
+const meter = `((script) => {
+  script.startMeter = () => {
+    ${readFileSync("app/asset-meter.js", "utf8")}
+    ;${readFileSync("app/smooth-meter.js", "utf8")}
+  };
+  script.startMeter();
+})(document.currentScript);`;
 
 // Sample the playable stretch on the server so the first paint has the
 // switchbacks without sending the full survey through React.
@@ -55,15 +62,6 @@ export default function Flagstaff() {
       <link rel="preload" as="image" href={sceneURL("/flagstaff/relief.webp")} fetchPriority="high" />
       {car.map(path => (
         <link key={path} rel="preload" as="fetch" href={sceneURL(path)} crossOrigin="anonymous" />
-      ))}
-      {sky.map((name) => (
-        <link
-          key={name}
-          rel="preload"
-          as="image"
-          crossOrigin="anonymous"
-          href={sceneURL("/flagstaff/" + name)}
-        />
       ))}
       {/* Give the largest elevation grid a head start on the other terrain files. */}
       {landscape.map((name) => (
@@ -103,6 +101,7 @@ export default function Flagstaff() {
       )}
       <Drive loading={loading} />
       <script
+        id="scene-meter"
         data-sizes={JSON.stringify(sizes)}
         data-compact={compact}
         dangerouslySetInnerHTML={{ __html: meter }}

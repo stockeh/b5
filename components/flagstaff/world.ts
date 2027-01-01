@@ -1,4 +1,5 @@
 import type { Collisions } from "./collisions";
+import type { AssetFetch } from "./loading";
 import * as THREE from "three";
 
 // UTM 13N metres. x = easting - 475000, z = 4430000 - northing, y = elevation.
@@ -31,9 +32,10 @@ export interface World {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   mobile: boolean;
-  // Native image and Three.js loaders bypass the progress stream.
-  // Offline survey tools and standalone captures use unversioned paths.
-  assetURL?(path: string): string;
+  // Late landscape requests share the drive's cancellation and retry policy.
+  // Offline survey tools and standalone captures use ordinary fetch.
+  request?: AssetFetch;
+  signal?: AbortSignal;
   route: Station[];
   length: number;
   sample(s: number): Station;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { ridgeShadows } from "./atmosphere";
 import { canopyData, onLowerCliff } from "./forest-shadows";
+import { unpackSurvey } from "./height-codec";
 import type { sunshine } from "./lighting";
 import type { AssetFetch } from "./loading";
 import { fetchData } from "./survey";
@@ -12,8 +13,9 @@ import { useGrownTrees } from "./trees-switch";
 // exposures, the city's active footprints and the canopy beyond the lidar.
 export async function readBoulder(signal: AbortSignal, request: AssetFetch = fetch) {
   const response = await fetchData("boulder.bin", signal, request);
-  const stream = response.body!.pipeThrough(new DecompressionStream("gzip"));
+  const stream = await unpackSurvey(response, signal);
   const buffer = await new Response(stream).arrayBuffer();
+  signal.throwIfAborted();
   const header = new DataView(buffer);
   const roofs = header.getUint32(0, true), crowns = header.getUint32(4, true);
   const start = 8 + 768 * 768;

@@ -50,6 +50,28 @@ export function bodywork(bodyFrame: THREE.Matrix4, showroom = false, probe?: {
   // The road and showroom both select compatible finishes with one uniform
   // so each lamp or trim piece needn't compile a separate PBR shader.
   const groups = new Map<string, string[]>();
+  // The drive splits a shared finish across several distinct GPU programs
+  // (wheels, crushed panels, glass decals, upholstery). Once those wrappers
+  // are in place, compile only the treatments reachable in each program.
+  // Keep the original IDs, including empty slots, across cloned materials.
+  const slots = new Map<string, Set<number>>();
+  const active = new Map<string, Set<number>>();
+  const variant = (key: string, alpha: boolean, double: boolean) =>
+    [key, alpha, double].join("|");
+  function indexFinishes(model: THREE.Object3D) {
+    model.traverse(part => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const m = part.material as THREE.MeshStandardMaterial;
+      if (Array.isArray(m) || m.transparent || m.normalMap) return;
+      const key = m.customProgramCacheKey();
+      if (!key.startsWith("finish/")) return;
+      const id = variant(key, m.vertexColors && part.geometry.attributes.color?.itemSize === 4,
+        m.side === THREE.DoubleSide);
+      const used = active.get(id) ?? new Set<number>();
+      for (const slot of slots.get(m.name) ?? []) used.add(slot);
+      active.set(id, used);
+    });
+  }
   function finish(material: THREE.MeshStandardMaterial) {
     const name = material.name;
     const cladding = lowerTrim.has(name);
@@ -531,6 +553,11 @@ export function bodywork(bodyFrame: THREE.Matrix4, showroom = false, probe?: {
     const effects = groups.get(key) ?? [];
     if (shared && !groups.has(key)) groups.set(key, effects);
     if (shared && effect && !effects.includes(effect)) effects.push(effect);
+    if (shared && effect) {
+      const ids = slots.get(name) ?? new Set<number>();
+      ids.add(effects.indexOf(effect));
+      slots.set(name, ids);
+    }
     material.customProgramCacheKey = () => revised ? key + revised.key : reflection ? key + "/road-probe" : key;
     material.onBeforeCompile = (shader) => {
       if (reflection) Object.assign(shader.uniforms, reflection.uniforms);
@@ -563,8 +590,14 @@ export function bodywork(bodyFrame: THREE.Matrix4, showroom = false, probe?: {
           #endif`,
         );
       }
+      // Keep normal-mapped upholstery intact. Even unreachable branches
+      // can change the compiler's rounding of the cabin lighting.
+      const used = shared && !shader.normalMap && active.get(variant(shader.customProgramCacheKey,
+        shader.vertexAlphas, shader.doubleSided));
+      const selected = used ? new Array<string>(effects.length) : effects;
+      if (used) for (const i of used) if (i < effects.length) selected[i] = effects[i];
       const treatment = shared
-        ? effects.map((code, index) => `if (finishId == ${index}) {\n${code}\n}`).join("\n")
+        ? selected.map((code, index) => `if (finishId == ${index}) {\n${code}\n}`).join("\n")
         : effect;
       Object.assign(shader.uniforms, {
         finishId: { value: effects.indexOf(effect) },
@@ -663,12 +696,12 @@ export function bodywork(bodyFrame: THREE.Matrix4, showroom = false, probe?: {
             "#include <opaque_fragment>",
             "{\n" + treatment + "\n}\n#include <opaque_fragment>",
           );
-      revised?.compile(shader, material, shared ? effects : [effect], shared);
+      revised?.compile(shader, material, shared ? selected : [effect], shared);
     };
   }
 
   return {
-    finish, brake, reverse, runningLights, lensSun, ignition, telltales, streetLight, overcast, rearSun,
+    finish, indexFinishes, brake, reverse, runningLights, lensSun, ignition, telltales, streetLight, overcast, rearSun,
     warm, dusk, inspection, vented,
   };
 }

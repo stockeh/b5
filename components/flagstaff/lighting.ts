@@ -1,7 +1,10 @@
 import { frameState } from "./smooth-state";
+import { shaderQueue } from "./shader-queue";
+import { abortable } from "./loading";
 import * as THREE from "three";
 import type { VehicleState } from "./game";
 import { starField } from "./stars";
+import { decodeScan } from "./scan";
 import { cloudField, cloudLight, cloudShade, cloudWeather } from "./clouds";
 import { fittedDaylight, revisedLighting, spectralAtmosphere } from "./lighting-switch";
 import { atmosphereDisc, atmosphereExposure, atmosphereShare, landBalance, landBeam, landFill, morningLift, observer, skyLevel, tintAloft } from "./atmosphere-model";
@@ -47,14 +50,15 @@ type Sun = ReturnType<typeof sunshine>;
 
 export async function lighting(world: World, lights: Sun, plains: THREE.DataTexture): Promise<Layer> {
   const { direct, daylight, skyLight, sunLight, balance, weather, reflection } = lights;
-  const { scene, sunDirection, renderer, mobile, shadowPhase, assetURL = (path: string) => path } = world;
-  const loader = new THREE.TextureLoader();
-  const panorama = loader.loadAsync(assetURL("/flagstaff/sky.webp"));
+  const { scene, sunDirection, renderer, mobile, shadowPhase, request = fetch, signal } = world;
+  // Keep the image element for the cloud-shade canvas readback below.
+  const panorama = decodeScan("/flagstaff/sky.webp", signal, false, request, "auto");
   const [stars, sky, probe] = await Promise.all([
-    starField(world.sky, panorama, weather, assetURL("/flagstaff/stars.bin"), world.windTime),
+    starField(world, panorama, weather),
     panorama,
-    loader.loadAsync(assetURL("/flagstaff/probe.webp")),
+    decodeScan("/flagstaff/probe.webp", signal, false, request, "auto"),
   ]);
+  signal?.throwIfAborted();
   sky.wrapS = THREE.RepeatWrapping;
   // The cloud volume and star shaders use explicit base-level lookups.
   sky.generateMipmaps = false;
@@ -76,6 +80,9 @@ export async function lighting(world: World, lights: Sun, plains: THREE.DataText
     renderer.initTexture(map);
     reflection.value = map;
   } else reflection.value = sky;
+  // The last CPU read was for cloud shade. The sky and stars share
+  // the uploaded texture and no longer need the 4096 × 1024 image.
+  if (mobile) (sky as THREE.Texture).image = null;
   renderer.initTexture(weather.uniforms.cloudNoise.value);
   if (weather.volume) {
     weather.volume.attach(world);
@@ -416,6 +423,35 @@ ${spectralAtmosphere ? `          col = domeLight(d, cameraPosition);
   };
 }
 
+// A cold WebKit GPU process can lose its context when all of the road and
+// car programs are linked at once. Limit the outstanding surface materials
+// while letting the driver compile each group in parallel.
+function mobileShaderGroups(scene: THREE.Scene) {
+  const groups: THREE.Group[] = [];
+  const materials = new Set<THREE.Material | THREE.Material[]>();
+  let objects: THREE.Object3D[] = [];
+  function enqueue(batch: THREE.Object3D[]) {
+    const group = new THREE.Group();
+    // Compile the original meshes against the real scene lights without
+    // reparenting them or recursively compiling children in other batches.
+    group.traverse = visit => batch.forEach(object => visit(object));
+    groups.push(group);
+  }
+  scene.traverse(object => {
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Line ||
+          object instanceof THREE.Points || object instanceof THREE.Sprite)) return;
+    if (materials.size >= 16 && !materials.has(object.material)) {
+      enqueue(objects);
+      objects = [];
+      materials.clear();
+    }
+    materials.add(object.material);
+    objects.push(object);
+  });
+  enqueue(objects);
+  return groups;
+}
+
 // Three compiles surface shaders only. Queue one example of each depth
 // shader with the same inputs as the PCF pass, without copying any buffers.
 function shadowCasters(scene: THREE.Scene) {
@@ -697,6 +733,10 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
   if (bushCoverOn(world)) bushCoverHaze(material);
   const plane = new THREE.PlaneGeometry(2, 2);
   post.add(new THREE.Mesh(plane, material));
+  // The final pass is independent of scenery, car materials and light
+  // counts. Start its link while the CPU is still building the world.
+  if (mobile && renderer.extensions.has("KHR_parallel_shader_compile")) renderer.compile(post, screen);
+  let localOnly = false;
   function bindScene(warmup = false) {
     const size = renderer.getDrawingBufferSize(material.uniforms.viewport.value);
     target.setSize(size.x, size.y);
@@ -714,25 +754,48 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
     seated: material.uniforms.seated,
     samples: target.samples,
     updateShadows: ridge.update,
-    async prepare(signal: AbortSignal, mirrors?: THREE.Group, model?: THREE.Group) {
+    async prepare(
+      signal: AbortSignal, mirrors?: THREE.Group, model?: THREE.Group,
+      progress?: (completed: number, total: number) => Promise<void>, settled?: Promise<void>,
+    ) {
+      signal.throwIfAborted();
       if (mobile && model) detail = carDetail(world, model, hdr);
-      // Compile every material (including hidden layers) for the correct
-      // target. Upload their geometry together in the first warmup below.
-      const previous = renderer.getRenderTarget();
-      try {
-        bindScene();
-        const variants = shadowCasters(scene);
-        if (mirrors) variants.add(mirrors);
-        const extra = renderer.compileAsync(variants, camera, scene);
-        const lighting = renderer.compileAsync(scene, camera);
-        renderer.setRenderTarget(null);
-        await Promise.all([extra, lighting, occlusion?.prepare(), scattering?.prepare(), mips?.prepare(), renderer.compileAsync(post, screen)]);
+      // Match the actual scene and post targets even on the first link.
+      const variants = shadowCasters(scene);
+      if (mirrors) variants.add(mirrors);
+      const parallel = mobile && renderer.getContext().getExtension("KHR_parallel_shader_compile");
+      if (parallel && renderer.info.programs && model && settled) {
+        const previous = renderer.getRenderTarget();
+        try { bindScene(); } finally { renderer.setRenderTarget(previous); }
+        // The car resolve is hidden except during a chase draw.
+        if (detail) variants.add(detail.patch.clone(false));
+        localOnly = true;
+        const prepare = shaderQueue(renderer, scene, camera, target, parallel, signal);
+        return prepare(variants, post, screen, model, settled, progress);
+      }
+      const groups = mobile ? mobileShaderGroups(scene) : [scene];
+      for (const [i, group] of groups.entries()) {
         signal.throwIfAborted();
-        // Resolve bindings together before issuing draws. Otherwise the
-        // first use of each shader can wait on the previous draw's GPU work.
+        const previous = renderer.getRenderTarget();
+        let compiled: Promise<unknown>;
+        try {
+          bindScene();
+          const extra = i === 0 ? renderer.compileAsync(variants, camera, scene) : undefined;
+          const surfaces = renderer.compileAsync(group, camera, scene);
+          renderer.setRenderTarget(null);
+          compiled = i === 0 ? Promise.all([extra, surfaces, occlusion?.prepare(), scattering?.prepare(),
+            mips?.prepare(), renderer.compileAsync(post, screen)]) : surfaces;
+        } finally {
+          // Restore the target before yielding to concurrent layer work.
+          renderer.setRenderTarget(previous);
+        }
+        // A lost context can leave Three polling for shader readiness.
+        await abortable(compiled, signal);
+        signal.throwIfAborted();
+        // Resolve bindings before issuing more GPU work. Three caches
+        // these lookups, so only newly linked programs touch the driver.
         for (const program of renderer.info.programs ?? []) program.getUniforms();
-      } finally {
-        renderer.setRenderTarget(previous);
+        if (i + 1 < groups.length) await progress?.(i + 1, groups.length);
       }
     },
     prime(uploadRoute = false) {
@@ -743,10 +806,10 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
       const ranges = new Map<THREE.BufferGeometry, { start: number; count: number }>();
       try {
         bindScene(true);
-        // Compilation alone doesn't upload off-camera geometry, signage,
-        // instance buffers or shadow variants. Bind every mesh once without
-        // rasterizing the whole county. Several objects share a geometry.
-        if (uploadRoute) scene.traverse((object) => {
+        // Bind buffers without rasterizing the whole county. On parallel
+        // mobile drivers leave the hidden reserve out of this pass.
+        const visit = localOnly ? scene.traverseVisible : scene.traverse;
+        if (uploadRoute) visit.call(scene, (object) => {
           if (!object.visible) {
             hidden.push(object);
             object.visible = true;

@@ -218,10 +218,13 @@ async function checkTouchControls(phone) {
     const pad = document.querySelector('[aria-label="Driving controls"]');
     const targets = [game, pad, pad.querySelector('[role="slider"]'), ...pad.querySelectorAll("button"),
       document.querySelector("footer button"), document.querySelector("footer input")];
-    return targets.map(el => [
-      getComputedStyle(el).userSelect,
-      el.dispatchEvent(new Event("touchstart", { bubbles: true, cancelable: true })),
-    ]);
+    return targets.map(el => {
+      const finger = new Touch({ identifier: 1, target: el });
+      const event = new TouchEvent("touchstart", {
+        bubbles: true, cancelable: true, touches: [finger], targetTouches: [finger], changedTouches: [finger],
+      });
+      return [getComputedStyle(el).userSelect, el.dispatchEvent(event)];
+    });
   });
   assert.deepEqual(gesture, [...Array(6).fill(["none", false]), ...Array(2).fill(["none", true])]);
 

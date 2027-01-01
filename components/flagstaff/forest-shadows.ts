@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { foundations } from "./houses";
 import { onSideRoad } from "./road-junctions";
+import { fetchData } from "./survey";
 import { useUndergrowth } from "./undergrowth-switch";
 import { bedsActive } from "./bush/grounding-terrain";
 import type { RearView, World } from "./world";
@@ -13,10 +14,9 @@ const source = new WeakMap<World, Promise<DataView>>();
 export function canopyData(world: World) {
   const loading = source.get(world);
   if (loading) return loading;
-  const path = "/flagstaff/forest/trees.bin";
-  const task = fetch(world.assetURL?.(path) ?? path).then(async response => {
-    if (!response.ok) throw new Error("Could not load tree inventory");
+  const task = fetchData("forest/trees.bin", world.signal, world.request).then(async response => {
     const bytes = await response.arrayBuffer();
+    world.signal?.throwIfAborted();
     if (!bytes.byteLength || bytes.byteLength % 6) throw new Error("Invalid canopy inventory");
     return new DataView(bytes);
   });
@@ -44,7 +44,9 @@ export function eachCrown(data: DataView, visit: (x: number, z: number, height: 
       const line = z<=7411.68 ? -3828.76-(z-7333.83)*.04907 : -3832.58-(z-7411.68)*.06630;
       if (Math.abs(x-line)<1.25) continue;
     }
-    if (!onSideRoad(x,z,.8)) visit(x,z,data.getUint8(i+4)*.1,data.getUint8(i+5)*.1);
+    // A malformed zero height would give the shadow march a zero step.
+    const height = data.getUint8(i+4), diameter = data.getUint8(i+5);
+    if (height && diameter && !onSideRoad(x,z,.8)) visit(x,z,height*.1,diameter*.1);
   }
   // A small tree resolved in the higher-density returns at the lot entrance.
   visit(-3836.7,7357.6,8.7,4.8);

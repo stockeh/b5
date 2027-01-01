@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { pole, siderealRate, type Sky } from "./astronomy";
+import { pole, siderealRate } from "./astronomy";
+import { fetchData } from "./survey";
+import type { World } from "./world";
 import { cloudField, type cloudWeather } from "./clouds";
 import { fittedDaylight } from "./lighting-switch";
 import { faintStars, starFragment, starVertex } from "./night-sky";
@@ -8,12 +10,12 @@ import { faintStars, starFragment, starVertex } from "./night-sky";
 // and B-V colour index per star, eight bytes total. Sample the cloud
 // field once per vertex as the stars rotate behind it.
 export async function starField(
-  sky: Sky, panorama: Promise<THREE.Texture>, weather: ReturnType<typeof cloudWeather>, url: string,
-  clock = { value: 0 },
+  world: World, panorama: Promise<THREE.Texture>, weather: ReturnType<typeof cloudWeather>,
 ) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Could not load star catalogue");
+  const { sky, windTime: clock, signal, request } = world;
+  const response = await fetchData("stars.bin", signal, request);
   const bytes = new DataView(await response.arrayBuffer());
+  signal?.throwIfAborted();
   const count = bytes.byteLength / 8;
   const extra = fittedDaylight ? faintStars(9000) : undefined;
   const total = count + (extra ? extra.photometry.length / 2 : 0);

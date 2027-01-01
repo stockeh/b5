@@ -21,22 +21,16 @@ export const LITTER_URL = "/flagstaff/bush/grounding-litter.webp";
 export const bedsActive = (world: { mobile?: boolean; renderer?: unknown }) => useBeds && bushActive(world);
 export const litterLayers = (world: World) => bedsActive(world) ? LITTER_LAYERS : 0;
 
-let pending: Promise<ImageBitmap | null> | undefined;
 const filled = new WeakMap<THREE.Texture, Promise<boolean>>();
 
-function load(world: World) {
-  if (typeof createImageBitmap !== "function" || typeof fetch !== "function") return Promise.resolve(null);
-  return pending ??= fetch(world.assetURL?.(LITTER_URL) ?? LITTER_URL)
-    .then(r => { if (!r.ok) throw new Error("Could not load " + LITTER_URL); return r.blob(); })
-    .then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }))
-    .catch(e => { console.warn(e); return null; });
-}
-
 // Copy the four stacked tiles into layers LITTER_FIRST.. of `scans`.
-export function fillLitter(world: World, scans: THREE.DataArrayTexture) {
-  if (!bedsActive(world)) return;
-  const task = load(world).then(image => {
-    if (!image) return false;
+async function copyLitter(world: World, scans: THREE.DataArrayTexture) {
+  const { request = fetch, signal } = world;
+  const response = await request(LITTER_URL, { signal });
+  if (!response.ok) throw new Error("Could not load " + LITTER_URL);
+  const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  try {
+    signal?.throwIfAborted();
     const n = scans.image.width, tile = image.width;
     const src = new THREE.Texture(image);
     src.flipY = false;
@@ -53,6 +47,17 @@ export function fillLitter(world: World, scans: THREE.DataArrayTexture) {
         new THREE.Vector3(0, 0, LITTER_FIRST + k));
     }
     return true;
+  } finally {
+    image.close();
+  }
+}
+
+export function fillLitter(world: World, scans: THREE.DataArrayTexture) {
+  if (!bedsActive(world) || typeof createImageBitmap !== "function" || filled.has(scans)) return;
+  // Don't hold a decoded atlas or a failed request across attempts.
+  const task = copyLitter(world, scans).catch(error => {
+    if (!world.signal?.aborted) console.warn(error);
+    return false;
   });
   filled.set(scans, task);
 }

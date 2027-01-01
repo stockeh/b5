@@ -14,26 +14,18 @@ const { landform } = await source("landform-switch");
 const { triangulatedHeight } = await source("terrain-grade");
 const ground = triangulatedHeight(data);
 const { rootOcclusion } = await source("forest-shadows");
-const sourceGeometry = new Map();
-let baked = false;
-GLTFLoader.prototype.loadAsync = async function (url) {
-  const file = readFileSync(new URL(url.slice(1), root));
-  const gltf = await this.parseAsync(
-    file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
-    "",
-  );
-  for (const mesh of gltf.scene.children) sourceGeometry.set(mesh.name, mesh.geometry);
-  baked = !!gltf.scene.children[0].userData.lod;
-  return gltf;
-};
+async function library(url) {
+  const { scene } = await new GLTFLoader().parseAsync(await (await fetch(url)).arrayBuffer(), "");
+  return new Map(scene.children.map(mesh => [mesh.name, mesh]));
+}
 // Collision capsules derive from these bounds, so both libraries share them.
-await new GLTFLoader().loadAsync("/flagstaff/rocks.glb");
+const current = await library("/flagstaff/rocks.glb");
+const baked = !!current.get("Rock0").userData.lod;
 if (baked) {
-  const current = new Map(sourceGeometry);
-  await new GLTFLoader().loadAsync("/flagstaff/legacy/rocks.glb");
-  for (const [name, geometry] of current) {
+  const legacy = await library("/flagstaff/legacy/rocks.glb");
+  for (const [name, mesh] of current) {
     const box = g => new THREE.Box3().setFromBufferAttribute(g.attributes.position);
-    assert(box(geometry).equals(box(sourceGeometry.get(name))), name + " bounds moved");
+    assert(box(mesh.geometry).equals(box(legacy.get(name).geometry)), name + " bounds moved");
   }
 }
 const initial = await (await fetch("/flagstaff/stations.json")).json();
@@ -75,7 +67,7 @@ for (const mode of ["desktop", "mobile", "wet"]) {
     const source = meshes[kind].geometry;
     // Weld only redundant seams. Check every original triangle corner,
     // including the Blender occlusion bake and intentional hard edges.
-    const original = sourceGeometry.get("Rock" + kind);
+    const original = current.get("Rock" + kind).geometry;
     // The offline library arrives welded, with an index-only LOD.
     if (baked) assert.equal(source.attributes.position.count, original.attributes.position.count);
     else assert.ok(source.attributes.position.count < original.attributes.position.count);

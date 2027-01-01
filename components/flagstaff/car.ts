@@ -456,6 +456,7 @@ export function mountCar(world: World, model: THREE.Group, sun: ReturnType<typeo
     assemble() {
       batch(model, body);
       rig.prepare();
+      if (world.mobile) trim.indexFinishes(world.scene);
     },
     detail() {
       if (revised && world.camera) lod = carLod(model, world.camera, world.renderer, world.mobile);

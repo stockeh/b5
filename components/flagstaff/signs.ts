@@ -570,6 +570,7 @@ export function* signLayout(world: World, data: Sign[]) {
 export async function signs(world: World, signal: AbortSignal, request: AssetFetch = fetch): Promise<Layer> {
   trailheads(world);
   const data: Sign[] = await (await fetchData("signs.json", signal, request)).json();
+  signal.throwIfAborted();
   const steel = new THREE.MeshStandardMaterial({
     color: 0xb3b4af,
     roughness: 0.82,

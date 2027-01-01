@@ -18,10 +18,10 @@ const hubRight = [-hubLayout.leftFront, hubLayout.leftFront, -hubLayout.leftRear
 const bankResponse = 1 - Math.exp(-stepSeconds / 0.07);
 const maxCorrection = 2 * Math.PI / 180; // Leave large rotations on impacts intact.
 
-export function session(world: World, startMinutes = 0, previousMeters = 0) {
+export function session(world: World, startMinutes = 0, history: number | ReturnType<typeof tripComputer> = 0) {
   const contact = ground(world);
   const vehicle = createVehicle(contact);
-  const trip = tripComputer(startMinutes, previousMeters);
+  const trip = typeof history === "number" ? tripComputer(startMinutes, history) : history;
   const pedals: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   let oppositeHeld = 0;
   let station = start;

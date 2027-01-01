@@ -3,7 +3,7 @@
 (() => {
   const root = document.querySelector("[data-scene-loader]");
   if (!root) return;
-  const { sizes, compact } = document.currentScript.dataset;
+  const { sizes, compact } = script.dataset;
   const mobile = matchMedia(compact).matches;
   const scan = new URLSearchParams(location.search).get("model") === "scan";
   const inventory = JSON.parse(sizes);
@@ -15,6 +15,7 @@
   let total = Object.values(files).reduce((a, b) => a + b, 0);
   const loaded = new Map();
   const [route, trace] = root.querySelectorAll("polyline");
+  trace.points.clear();
   const marker = root.querySelector("g");
   const label = root.querySelector("[data-label]");
   const value = root.querySelector("[data-value]");
@@ -57,17 +58,18 @@
     if (!frame) frame = requestAnimationFrame(paint);
   }
 
-  const observer = new PerformanceObserver(list => {
+  const observer = typeof PerformanceObserver === "undefined" ? null : new PerformanceObserver(list => {
     for (const entry of list.getEntries()) {
       if (!entry.decodedBodySize || entry.responseStatus >= 400) continue;
       const url = new URL(entry.name);
       if (url.origin === location.origin) bytes(url.pathname, entry.decodedBodySize);
     }
   });
-  observer.observe({ type: "resource", buffered: true });
+  try { observer?.observe({ type: "resource", buffered: true }); } catch { /* Stream counts still work. */ }
   root.meter = {
     mobile, bytes,
     omit(path) {
+      if (!files[path]) return;
       // The relief behind the trace is optional. Don't claim it arrived.
       total -= files[path];
       received -= loaded.get(path) ?? 0;
@@ -79,7 +81,7 @@
       if (!frame) frame = requestAnimationFrame(paint);
     },
     stop() {
-      observer.disconnect();
+      observer?.disconnect();
       cancelAnimationFrame(frame);
     },
   };

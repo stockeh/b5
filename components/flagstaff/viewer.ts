@@ -1,3 +1,4 @@
+import { readScan } from "./scan";
 import { release } from "./release";
 import { displayQuality } from "./display-quality";
 import { spray } from "./spray";
@@ -26,7 +27,7 @@ import { verge } from "./verge";
 import { compact, landscapeScans, roadScans } from "./assets";
 import { bakedAsset } from "./baked-assets";
 import { useGrownTrees } from "./trees-switch";
-import { measuredFetch, sceneURL, type AssetFetch, type SceneProgress } from "./loading";
+import { abortable, GraphicsError, measuredFetch, sceneURL, type AssetFetch, type SceneProgress } from "./loading";
 import { shadowSampling } from "./shadow-sampling";
 import { mobileRenderScale } from "./render-scale";
 import { prepareSunlight } from "./sunlight";
@@ -35,7 +36,7 @@ import { blockCompressor } from "./render-budget-bc7";
 import { compactShadowMaps, frameEnabled, renderBudget, renderBudgetEnabled } from "./render-budget";
 import { smooth } from "./smooth-switch";
 import { frameState } from "./smooth-state";
-import { loadTracker } from "./smooth-loading";
+import { loadTracker, nextPaint } from "./smooth-loading";
 import { gpuIdle, warmDrive } from "./smooth-warmup";
 import { surveySnow } from "./smooth-snow";
 import { landform } from "./landform-switch";
@@ -45,89 +46,71 @@ import { landform } from "./landform-switch";
 const terrainOnly = ["ground-normal", "snow-detail"];
 const arrayLayers = [...terrainOnly, "rock-normal", "rock-arm"];
 
-async function decodeScan(
-  url: string, signal: AbortSignal, useBitmap: boolean, request: AssetFetch, priority: RequestPriority,
-) {
-  const response = await request(url, { signal, priority });
-  if (!response.ok) throw new Error("Could not load " + url);
-  // Chrome can reject blob() on several concurrent, large preloads even
-  // after a successful response. Finish reading each body before decoding.
-  const bytes = new Blob([await response.arrayBuffer()], {
-    type: response.headers.get("content-type") ?? "",
-  });
-  // WebGL skips UNPACK_FLIP_Y for bitmaps, so orient them during decode.
-  if (useBitmap && typeof createImageBitmap === "function") {
-    try {
-      const image = await createImageBitmap(bytes, {
-        imageOrientation: "flipY",
-        premultiplyAlpha: "none",
-        colorSpaceConversion: "none",
-      });
-      const texture = new THREE.Texture(image);
-      texture.needsUpdate = true;
-      texture.onUpdate = () => {
-        image.close();
-        texture.onUpdate = null;
-      };
-      return texture;
-    } catch {
-      signal.throwIfAborted();
-    }
-  }
-  const source = URL.createObjectURL(bytes);
-  try {
-    return await new THREE.TextureLoader().loadAsync(source);
-  } finally {
-    URL.revokeObjectURL(source);
-  }
-}
-
 function materials(
   mobile: boolean,
   signal: AbortSignal,
   request: AssetFetch,
   scanReady: (file: string, texture: THREE.Texture) => void,
 ) {
+  // Fetch all the compressed scans concurrently. Limit the number of
+  // expanded images waiting for WebGL on devices with shared GPU memory.
+  const slots = mobile ? Math.min(3, navigator.hardwareConcurrency || 2) : Infinity;
+  const waiting: (() => void)[] = [];
+  let decoding = 0;
   async function upload({ file, repeat, full, small }: (typeof landscapeScans)[number], priority: RequestPriority) {
     // A decoded WebP bitmap can still upload as blank on mobile. Use
     // the image-element path there and for the verge's canvas readback.
     const url = mobile && small ? small : full;
-    const texture = await decodeScan(bakedAsset(url), signal, !mobile && file !== "ground-arm", request, priority);
-    if (!repeat || file.endsWith("color")) texture.colorSpace = THREE.SRGBColorSpace;
-    if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    if (terrainOnly.includes(file)) {
-      texture.generateMipmaps = false;
-      texture.minFilter = THREE.LinearFilter;
+    const decode = await readScan(bakedAsset(url), signal, !mobile && file !== "ground-arm", request, priority);
+    if (decoding >= slots) await new Promise<void>(resolve => waiting.push(resolve));
+    else decoding++;
+    try {
+      const texture = await decode();
+      if (!repeat || file.endsWith("color")) texture.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      if (terrainOnly.includes(file)) {
+        texture.generateMipmaps = false;
+        texture.minFilter = THREE.LinearFilter;
+      }
+      texture.anisotropy = mobile ? 2 : file.startsWith("asphalt") || file === "regional" ? 8 : 4;
+      signal.throwIfAborted();
+      scanReady(file, texture);
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else decoding--;
     }
-    texture.anisotropy = mobile ? 2 : file.startsWith("asphalt") || file === "regional" ? 8 : 4;
-    signal.throwIfAborted();
-    scanReady(file, texture);
   }
   return {
     // Grown trees bake their own needles at load.
     landscape: Promise.all(landscapeScans.filter(scan => !(useGrownTrees && scan.file === "bough")).map(scan => upload(scan, "auto"))),
-    // Start both groups immediately. Observe any errors now, even if the
-    // road maps finish before the car and terrain are ready.
-    pavement: Promise.allSettled(roadScans.map(scan => upload(scan, "low"))),
+    pavement: Promise.all(roadScans.map(scan => upload(scan, "low"))),
   };
 }
 
 type ViewSettings = { fov: number; driverFov?: number; minutes: number; headlights?: boolean };
 
+export type DriveRecovery = Partial<Pick<ReturnType<typeof session>, "trip" | "station">>;
+
 export async function createViewer(
   canvas: HTMLCanvasElement,
-  signal: AbortSignal,
+  parent: AbortSignal,
   progress?: SceneProgress,
   initialSettings: ViewSettings = { fov: DEFAULT_FOV, minutes: DEFAULT_MINUTES },
   previousMeters = 0,
+  recovery?: DriveRecovery,
 ) {
   const mobile = progress?.mobile ?? matchMedia(compact).matches;
-  const gl = canvas.getContext("webgl2", {
-    alpha: false,
-    antialias: false,
-    powerPreference: "high-performance",
-  });
-  if (!gl) throw new Error("WebGL 2 unavailable");
+  parent.throwIfAborted();
+  // Only the final full-screen pass draws into the canvas. Depth and
+  // multisampling belong to the offscreen scene targets.
+  const attributes = { alpha: false, antialias: false, depth: false };
+  const gl = canvas.getContext("webgl2", { ...attributes, powerPreference: mobile ? "default" : "high-performance" })
+    ?? canvas.getContext("webgl2");
+  if (!gl) throw new GraphicsError("WebGL 2 unavailable");
+  const loading = new AbortController();
+  const { signal } = loading;
+  const cancel = () => loading.abort(parent.reason);
   const request = progress ? measuredFetch(progress) : fetch;
   const assetURL = progress ? sceneURL : (path: string) => path;
   // A Promise continuation alone cannot let the browser paint. Yield at
@@ -138,149 +121,147 @@ export async function createViewer(
     if (!progress) return;
     if (track.active) return id ? track.enter(id) : track.landscape();
     progress.stage(label);
-    if (!document.hidden) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-      signal.throwIfAborted();
-    }
+    await nextPaint();
+    signal.throwIfAborted();
   }
   const relief = new Image();
-  relief.src = assetURL("/flagstaff/relief.webp");
-  const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: false });
+  // The route line works without relief. Never gate the road on this image.
+  const reliefPath = "/flagstaff/relief.webp";
+  relief.onload = () => progress?.bytes(reliefPath);
+  relief.src = assetURL(reliefPath);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl, ...attributes });
   const maps = new Map<string, THREE.Texture>();
-  let resolution = 0;
-  const loading = new AbortController();
-  const pending = AbortSignal.any([signal, loading.signal]);
-  const packer = !mobile && frameEnabled() ? blockCompressor(renderer) : undefined;
-  const scans = materials(mobile, pending, request, (file, texture) => {
-    // Upload as each decode lands. Save the size before releasing the bitmap.
-    if (file === "ground-normal") resolution = texture.width;
-    if (packer) texture = packer.compress(file, texture);
-    maps.set(file, texture);
-    renderer.initTexture(texture);
-    // After upload phones only need source images for the array copy
-    // below and for the verge's ground-arm readback.
-    if (mobile && file !== "ground-arm" && !arrayLayers.includes(file)) texture.image = null;
-    track.decoded();
-  });
-  const [data, model, basin] = await Promise.all([
-    survey(pending, request),
-    loadCarModel(pending, request),
-    readBoulder(pending, request),
-    scans.landscape,
-    // Keep the route line usable if the optional relief image is absent.
-    relief.decode().then(
-      () => progress?.bytes("/flagstaff/relief.webp"),
-      () => {
-        pending.throwIfAborted();
-        progress?.omit("/flagstaff/relief.webp");
-      },
-    ),
-  ]).finally(() => packer?.dispose()).catch(error => {
-    loading.abort();
-    for (const texture of maps.values()) texture.dispose();
-    renderer.dispose();
-    throw error;
-  });
-  if (track.active) { track.end("decode"); await track.enter("materials"); }
-  else progress?.stage("Preparing materials");
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = shadowSampling(renderer);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.24, 14500);
-  const query = new URLSearchParams(location.search);
-  function param(name: string, fallback: number, min: number, max: number) {
-    const n = Number(query.get(name) ?? fallback);
-    return Number.isFinite(n) ? THREE.MathUtils.clamp(n, min, max) : fallback;
-  }
-  const sky = skyAt(DEFAULT_MINUTES);
-  // Keep the numerical study links working until the driver chooses a time.
-  if (query.has("azimuth") || query.has("altitude")) {
-    sky.minutes = initialSettings.minutes;
-    sky.sun.copy(solarVector(param("azimuth", 100, 0, 360), param("altitude", 14, 1, 89)));
-  }
-  const detail = arrayLayers.map(key => maps.get(key)!);
-  const terrainScans = new THREE.DataArrayTexture(null, resolution, resolution, detail.length);
-  // Allocate storage only. The layers are copied from GPU textures below.
-  terrainScans.source.dataReady = false;
-  terrainScans.wrapS = terrainScans.wrapT = THREE.RepeatWrapping;
-  terrainScans.magFilter = THREE.LinearFilter;
-  terrainScans.minFilter = THREE.LinearMipmapLinearFilter;
-  terrainScans.generateMipmaps = true;
-  terrainScans.anisotropy = detail[0].anisotropy;
-  terrainScans.needsUpdate = true;
-  const world: World = {
-    assetURL,
-    terrainScans,
-    ...data,
-    collisions: createCollisions(),
-    camera,
-    scene,
-    renderer,
-    mobile,
-    windTime: { value: 0 },
-    wetness: { value: param("wet", 0, 0, 1) },
-    sky,
-    sunDirection: sky.sun.clone(),
-    shadowPhase: new THREE.Vector2(),
-    photo(name) {
-      return maps.get(name)!;
-    },
-    texture(name, map) {
-      return maps.get(name + "-" + map)!;
-    },
-  };
-  const sun = sunshine();
-  const screenFit = displayQuality(renderer, mobile);
-  const frame = film(world, sun);
   const layers: Layer[] = [];
+  const cleanup: (() => void)[] = [];
   function dispose() {
+    parent.removeEventListener("abort", cancel);
     loading.abort();
+    relief.onload = null;
     for (const layer of layers) layer.dispose?.();
-    frame.dispose();
-    screenFit.dispose();
+    for (const releaseResource of cleanup) releaseResource();
     release(scene, maps);
     renderer.dispose();
   }
 
-  const optimize = renderBudgetEnabled();
-  const budget = mobile ? mobileRenderScale() : null;
-  let width = 0, height = 0, viewHeight = 0, top = 0;
-  function resize() {
-    const w = Math.max(canvas.clientWidth, 1),
-      h = Math.max(canvas.clientHeight, 1);
-    // Frame the car in the playable area, even when Safari displays
-    // additional rows of the scene through its translucent toolbars.
-    const visible = Math.max(canvas.parentElement!.clientHeight, 1);
-    const native = screenFit.fit(w, h, Math.min(
-      window.devicePixelRatio,
-      2,
-      Math.sqrt((mobile ? 1200000 : 3350000) / (w * h)),
-    ));
-    const ratio = budget ? Math.min(native, Math.max(1, native * budget.scale)) : native;
-    screenFit.publish(ratio);
-    const bufferChanged = width !== w || height !== h || renderer.getPixelRatio() !== ratio;
-    if (!bufferChanged && viewHeight === visible && top === -canvas.offsetTop) return;
-    viewHeight = visible;
-    top = -canvas.offsetTop;
-    camera.aspect = w / viewHeight;
-    camera.updateProjectionMatrix();
-    // Safari can reveal more of the existing canvas without reallocating it.
-    if (!bufferChanged) return;
-    width = w;
-    height = h;
-    // Change canvas size and ratio together. Calling setPixelRatio then
-    // setSize reallocates the drawing buffer twice on a quality change.
-    renderer.setDrawingBufferSize(w, h, ratio);
-    canvas.dataset.renderScale = String(Math.round(100 * ratio / native));
-    // Three floors the drawing buffer but rounds the viewport. At a fractional
-    // pixel ratio that can repeat a centre depth row and darken it in the
-    // contact shading pass. Match the final viewport to the resolved textures.
-    renderer.setViewport(0, 0, canvas.width / ratio, canvas.height / ratio);
-  }
-
+  parent.addEventListener("abort", cancel, { once: true });
   try {
+    let resolution = 0;
+    const packer = !mobile && frameEnabled() ? blockCompressor(renderer) : undefined;
+    const scans = materials(mobile, signal, request, (file, texture) => {
+      // Upload as each decode lands. Save the size before releasing the bitmap.
+      if (file === "ground-normal") resolution = texture.width;
+      if (packer && !roadScans.some(scan => scan.file === file)) texture = packer.compress(file, texture);
+      maps.set(file, texture);
+      renderer.initTexture(texture);
+      // After upload phones only need source images for the array copy
+      // below and for the verge's ground-arm readback.
+      if (mobile && file !== "ground-arm" && !arrayLayers.includes(file)) texture.image = null;
+      track.decoded();
+    });
+    // Pavement can finish during landscape assembly. Fail immediately if it
+    // cannot be loaded, even if another asset is still in flight.
+    const pavement = scans.pavement.catch(error => loading.abort(error));
+    const [data, model, basin, sampling] = await abortable(Promise.all([
+      survey(signal, request),
+      loadCarModel(signal, request),
+      readBoulder(signal, request),
+      shadowSampling(renderer, signal),
+      scans.landscape,
+    ]), signal).finally(() => packer?.dispose());
+    relief.onload = null;
+    if (!relief.naturalWidth) progress?.omit(reliefPath);
+    if (track.active) { track.end("decode"); await track.enter("materials"); }
+    else progress?.stage("Preparing materials");
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = sampling;
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.24, 14500);
+    const query = new URLSearchParams(location.search);
+    function param(name: string, fallback: number, min: number, max: number) {
+      const n = Number(query.get(name) ?? fallback);
+      return Number.isFinite(n) ? THREE.MathUtils.clamp(n, min, max) : fallback;
+    }
+    const sky = skyAt(DEFAULT_MINUTES);
+    // Keep the numerical study links working until the driver chooses a time.
+    if (query.has("azimuth") || query.has("altitude")) {
+      sky.minutes = initialSettings.minutes;
+      sky.sun.copy(solarVector(param("azimuth", 100, 0, 360), param("altitude", 14, 1, 89)));
+    }
+    const detail = arrayLayers.map(key => maps.get(key)!);
+    const terrainScans = new THREE.DataArrayTexture(null, resolution, resolution, detail.length);
+    // Allocate storage only. The layers are copied from GPU textures below.
+    terrainScans.source.dataReady = false;
+    terrainScans.wrapS = terrainScans.wrapT = THREE.RepeatWrapping;
+    terrainScans.magFilter = THREE.LinearFilter;
+    terrainScans.minFilter = THREE.LinearMipmapLinearFilter;
+    terrainScans.generateMipmaps = true;
+    terrainScans.anisotropy = detail[0].anisotropy;
+    terrainScans.needsUpdate = true;
+    const world: World = {
+      request, signal,
+      terrainScans,
+      ...data,
+      collisions: createCollisions(),
+      camera,
+      scene,
+      renderer,
+      mobile,
+      windTime: { value: 0 },
+      wetness: { value: param("wet", 0, 0, 1) },
+      sky,
+      sunDirection: sky.sun.clone(),
+      shadowPhase: new THREE.Vector2(),
+      photo(name) {
+        return maps.get(name)!;
+      },
+      texture(name, map) {
+        return maps.get(name + "-" + map)!;
+      },
+    };
+    const sun = sunshine();
+    const screenFit = displayQuality(renderer, mobile);
+    cleanup.push(screenFit.dispose);
+    const frame = film(world, sun);
+    cleanup.unshift(frame.dispose);
+
+    const optimize = renderBudgetEnabled();
+    const budget = mobile ? mobileRenderScale(!!recovery) : null;
+    let width = 0, height = 0, viewHeight = 0, top = 0;
+    function resize() {
+      const w = Math.max(canvas.clientWidth, 1),
+        h = Math.max(canvas.clientHeight, 1);
+      // Frame the car in the playable area, even when Safari displays
+      // additional rows of the scene through its translucent toolbars.
+      const visible = Math.max(canvas.parentElement!.clientHeight, 1);
+      const native = screenFit.fit(w, h, Math.min(
+        window.devicePixelRatio,
+        2,
+        Math.sqrt((mobile ? 1200000 : 3350000) / (w * h)),
+      ));
+      const ratio = budget ? Math.min(native, Math.max(1, native * budget.scale)) : native;
+      screenFit.publish(ratio);
+      const bufferChanged = width !== w || height !== h || renderer.getPixelRatio() !== ratio;
+      if (!bufferChanged && viewHeight === visible && top === -canvas.offsetTop) return;
+      viewHeight = visible;
+      top = -canvas.offsetTop;
+      camera.aspect = w / viewHeight;
+      camera.updateProjectionMatrix();
+      // Safari can reveal more of the existing canvas without reallocating it.
+      if (!bufferChanged) return;
+      width = w;
+      height = h;
+      // Change canvas size and ratio together. Calling setPixelRatio then
+      // setSize reallocates the drawing buffer twice on a quality change.
+      renderer.setDrawingBufferSize(w, h, ratio);
+      canvas.dataset.renderScale = String(Math.round(100 * ratio / native));
+      // Three floors the drawing buffer but rounds the viewport. At a fractional
+      // pixel ratio that can repeat a centre depth row and darken it in the
+      // contact shading pass. Match the final viewport to the resolved textures.
+      renderer.setViewport(0, 0, canvas.width / ratio, canvas.height / ratio);
+    }
+
     signal.throwIfAborted();
     // One sampler for four linear scans leaves two slots for the ridge
     // and headlamp shadows, including on 16-unit WebGL 2 implementations.
@@ -303,40 +284,28 @@ export async function createViewer(
     layers.push({ dispose: car.dispose });
     const mirror = rearView(model, renderer, mobile, frameEnabled());
     if (mirror) layers.push({ dispose: mirror.dispose });
-    // Keep network-dependent layers in flight together. The smaller native
-    // image and Three loaders don't expose a response stream. Confirm them
-    // at decode if the browser omitted a preload from Resource Timing.
-    async function layer(task: Promise<Layer>, ...files: string[]) {
-      const result = await task;
-      for (const file of files) progress?.bytes("/flagstaff/" + file);
-      return result;
-    }
     track.end("car");
     await stage("Building landscape");
     const boom = { value: true };
     const scenery = [
-      layer(lighting(world, sun, frame.plains), "stars.bin", "sky.webp", "probe.webp"),
-      layer(terrain(world, car.model, basin.exposure), "forest/trees.bin"),
+      lighting(world, sun, frame.plains),
+      terrain(world, car.model, basin.exposure),
       forest(world, frame.samples, frame.ridge, sun.direct, car.lamp, boom),
-      layer(outcrops(world, car.lamp, sun.direct), "rocks.glb"),
+      outcrops(world, car.lamp, sun.direct),
       signs(world, signal, request),
     ];
     let built = 0;
-    const settled = await Promise.allSettled(scenery.map(async (task, i) => {
+    // Preserve update order while registering each layer for disposal as
+    // soon as it lands. A rejected peer must never wait for a stalled one.
+    const lead = layers.length;
+    layers.push(...scenery.map(() => ({})));
+    await abortable(Promise.all([pavement, ...scenery.map(async (task, i) => {
       const result = await task;
+      if (signal.aborted) return result.dispose?.();
+      layers[lead + i] = result;
       if (track.active) track.built(i);
       else progress?.stage(`Landscape · ${++built}/${scenery.length}`);
-      return result;
-    }));
-    const lead = layers.length;
-    for (const result of settled) if (result.status === "fulfilled") layers.push(result.value);
-    const failure = settled.find(result => result.status === "rejected");
-    if (failure) throw failure.reason;
-
-    // Build the landscape during transfer and decode of the asphalt and
-    // gravel normal and ARM maps. Rails are the first to need the asphalt.
-    const scanFailure = (await scans.pavement).find(result => result.status === "rejected");
-    if (scanFailure) throw scanFailure.reason;
+    })]), signal);
     const jobs = new Map<Layer, string>([[layers[lead], "bake"], [layers[lead + 1], "ground"], [layers[lead + 2], "stand"]]);
     await stage("Placing buildings", "rails");
     layers.push(rails(world));
@@ -345,7 +314,8 @@ export async function createViewer(
     layers.push(houses(world), await boulder(world, basin, sun, frame.ridge));
     track.end("town");
     await stage("Building roadside", "verge");
-    layers.push(await verge(world, frame.samples));
+    layers.push(await abortable(verge(world, frame.samples), signal));
+    if (mobile) world.texture("ground", "arm").image = null;
     track.end("verge");
     await stage("Building road", "road");
     const roadway = road(world, frame.samples);
@@ -354,7 +324,7 @@ export async function createViewer(
     layers.push({ update: (_s, _rear, cut) => { car.bake(cut); carried = roadway.reflect(); } });
     track.end("road");
     await stage("Preparing shadows", "shadows");
-    const drive = session(world, initialSettings.minutes, previousMeters);
+    const drive = session(world, initialSettings.minutes, recovery?.trip ?? previousMeters);
     const preview = roadPreview(world, drive.contact);
     const audio = driveAudio(world);
     layers.push({ dispose: audio.dispose });
@@ -363,16 +333,11 @@ export async function createViewer(
     layers.unshift(await prepareSunlight(world, frame.ridge, car.model, car.wheelPose, drive.contact, car.lamp));
     foliageShadows(scene);
     const view = chase(world, drive.contact, car.model);
-    const initial = param("m", start, start, end);
+    const initial = recovery?.station ?? param("m", start, start, end);
     drive.place(initial);
     preview.begin(drive.station);
     resize();
     track.end("shadows");
-    if (smooth && landform) {
-      await track.enter("snow");
-      await surveySnow(world, part => track.pause("snow", part));
-      track.end("snow");
-    }
     // A stopped car still advances the sky and instruments. On mobile,
     // 1 cm of drift at 100 m is less than an eighth of a shadow texel.
     // Compare with the last depth pass so movement can't accumulate.
@@ -484,17 +449,33 @@ export async function createViewer(
     await stage("Compiling shaders", "shaders");
     // Include the batched car and its breakaway variants in the shader queue.
     if (!track.active) car.batch();
-    await Promise.all([
+    const settled = Promise.resolve().then(async () => {
+      // Populate the independent snow cache while the driver links.
+      // Finish it before the first terrain update uses those cells.
+      if (smooth && landform) {
+        await track.enter("snow");
+        await surveySnow(world, part => track.pause("snow", part));
+        track.end("snow");
+      }
+      if (!track.active) { position("play", initialSettings, 0); return; }
+      position("play", initialSettings, 0, 0, 0, "chase", true);
+      await track.settle(layers, drive.station, jobs);
+    });
+    const [, background] = await abortable(Promise.all([
       screenFit.prepare(scene),
-      frame.prepare(signal, mirror?.prepare(), car.model).then(() => track.end("shaders")),
-      Promise.resolve().then(async () => {
-        if (!track.active) { position("play", initialSettings, 0); return; }
-        position("play", initialSettings, 0, 0, 0, "chase", true);
-        await track.settle(layers, drive.station, jobs);
-      }),
-    ]);
+      frame.prepare(signal, mirror?.prepare(), car.model, (done, total) =>
+        track.pause("shaders", done / total, `Preparing surfaces · ${Math.floor(100 * done / total)}%`),
+        settled,
+      ).then(remaining => { track.end("shaders"); return remaining; }),
+      settled,
+    ]), signal);
     await stage("Uploading geometry", "upload");
     renderer.shadowMap.autoUpdate = false;
+    // Overlap hidden parts and distant tiles with the real camera warmup.
+    // Three can still draw them on demand if the driver jumps ahead.
+    void background?.().catch(error => {
+      if (!signal.aborted && !gl.isContextLost()) console.warn("Shader prefetch failed", error);
+    });
     frame.prime(true);
     // Only the driver sees live mirrors and the road behind the car.
     // Prime those passes once before the player can change views.

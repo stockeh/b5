@@ -8,8 +8,9 @@ import { MIN_FOV, MAX_FOV, type CameraView } from "@/components/flagstaff/chase"
 import type { Controls } from "@/components/flagstaff/game";
 import { automaticHeadlights } from "@/components/flagstaff/headlamps";
 import { meters } from "@/components/flagstaff/course";
-import type { SceneProgress } from "@/components/flagstaff/loading";
-import { createViewer } from "@/components/flagstaff/viewer";
+import { compact } from "@/components/flagstaff/assets";
+import { AssetError, GraphicsError, watchStartup, type SceneProgress } from "@/components/flagstaff/loading";
+import { createViewer, type DriveRecovery } from "@/components/flagstaff/viewer";
 import Home, {
   DrivingKeys, LoadingScreen, SettingsButton, SettingsDialog, useSettings, type LoadingPreview, type Settings,
 } from "./home";
@@ -332,12 +333,15 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<Viewer>();
   const [showLoader, setShowLoader] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const lastLoss = useRef(-Infinity);
+  const resume = useRef<DriveRecovery | undefined>(undefined);
   const [playing, setPlaying] = useState(false);
   const angles = useRef(cameraAngles());
   const [cameraView, setCameraView] = useState<CameraView>("chase");
   const [settings, setSettings] = useSettings();
-  const initialSettings = useRef(settings);
+  const currentSettings = useEffectEvent(() => settings);
   const [editingMinute, setEditingMinute] = useState<number>();
   const settingsOpen = editingMinute !== undefined;
   const fovKey = playing && cameraView === "driver" ? "driverFov" : "fov";
@@ -403,40 +407,86 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
     viewer?.audio.configure(settings.volume, settingsOpen, !inShowroom && !failed);
   }, [viewer, settings.volume, settingsOpen, inShowroom, failed]);
 
+  const restart = useCallback(() => {
+    setViewer(undefined);
+    setFailed(undefined);
+    setShowLoader(true);
+    setAttempt(n => n + 1);
+  }, []);
+  // Don't compete with the showroom for GPU memory if Safari evicts
+  // the hidden road. Rebuild it when the driver returns.
+  const deferred = inShowroom && !viewer;
   useEffect(() => {
+    if (failed || deferred) return;
+    const surface = canvas.current!;
     const controller = new AbortController();
-    canvas.current!.addEventListener("webglcontextlost", () => setFailed(true), {
-      signal: controller.signal,
-    });
+    const { signal } = controller;
     let active: Viewer | undefined;
-    const loader = canvas.current!.parentElement!.querySelector<HTMLElement & { meter?: SceneProgress }>(
-      "[data-scene-loader]",
-    )?.meter;
-    // Strict Mode immediately replays this effect in development. Avoid
-    // consuming a preload and aborting it just to start a second request.
-    queueMicrotask(async () => {
-      if (controller.signal.aborted) return;
+
+    function lost(event: Event) {
+      event.preventDefault();
+      resume.current ??= {};
+      if (active) {
+        const { station, trip } = active.drive;
+        resume.current = { station, trip };
+      }
+      // Mobile textures release their source pixels after upload. Recreate
+      // the whole viewer on a fresh canvas, with the car safely parked.
+      controller.abort();
+      setEditingMinute(undefined);
+      const now = performance.now();
+      if (now - lastLoss.current < 60_000) {
+        setViewer(undefined);
+        setFailed("The browser lost the graphics connection again. Close other tabs and retry.");
+        return;
+      }
+      lastLoss.current = now;
+      restart();
+    }
+    surface.addEventListener("webglcontextlost", lost, { signal });
+    async function begin() {
+      if (signal.aborted) return;
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", begin, { once: true, signal });
+        return;
+      }
+      const root = surface.parentElement!.querySelector<HTMLElement & { meter?: SceneProgress }>("[data-scene-loader]");
+      if (root && !root.meter) {
+        const script = document.getElementById("scene-meter") as HTMLScriptElement & { startMeter?: () => void } | null;
+        script?.startMeter?.();
+      }
+      const meter = watchStartup(root?.meter ?? {
+        mobile: matchMedia(compact).matches, bytes() {}, omit() {}, stage() {}, stop() {},
+      }, controller);
+      const saved = resume.current;
+      const settings = currentSettings();
       try {
-        const creating = createViewer(canvas.current!, controller.signal, loader, initialSettings.current, sessionMeters());
-        // Queue the showroom only after the driving assets.
-        void warmShowroom().catch(() => {});
-        const v = await creating;
-        if (controller.signal.aborted) return v.dispose();
+        const v = await createViewer(surface, signal, meter,
+          saved?.trip ? { ...settings, minutes: saved.trip.minutes } : settings, sessionMeters(), saved);
+        if (signal.aborted) return v.dispose();
         active = v;
         setViewer(v);
+        // This prefetch includes a high priority poster. Leave the drive
+        // transfers and the first render uncontested.
+        void warmShowroom().catch(() => {});
       } catch (error) {
-        if (controller.signal.aborted) return;
-        console.error(error);
-        setFailed(true);
+        if (signal.aborted && signal.reason?.name !== "TimeoutError") return;
+        console.error("Drive startup failed", error);
+        setFailed(signal.aborted ? "Loading stalled. Retry to restart the drive."
+          : error instanceof GraphicsError ? "This browser couldn’t start WebGL 2. Close other tabs and retry."
+          : error instanceof AssetError ? "Couldn’t download part of the drive. Check your connection and retry."
+          : "The drive couldn’t finish preparing the scene.");
       } finally {
-        loader?.stop();
+        meter.stop();
       }
-    });
+    }
+    // Strict Mode immediately replays this effect before the first task.
+    queueMicrotask(begin);
     return () => {
       controller.abort();
       active?.dispose();
     };
-  }, []);
+  }, [attempt, deferred, failed, restart]);
 
   useEffect(() => {
     if (!viewer) return;
@@ -513,14 +563,15 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
       }}
     >
       <canvas
+        key={attempt}
         className={viewer ? styles.interactive : styles.scene}
         ref={canvas}
         aria-label="B5 on Flagstaff Road"
       />
       {inShowroom ? null : failed ? (
         <div className={styles.error} role="alert">
-          Couldn’t load the drive. Check your connection and WebGL 2 support.
-          <button onClick={() => location.reload()}>Retry</button>
+          {failed}
+          <button onClick={() => { lastLoss.current = -Infinity; restart(); }}>Retry</button>
         </div>
       ) : !viewer ? null : playing ? (
         <Game
@@ -553,9 +604,9 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
         </>
       )}
       {!inShowroom && !failed && showLoader && (
-        <LoadingScreen preview={loading} ready={!!viewer} onFinish={() => setShowLoader(false)} />
+        <LoadingScreen key={`loader-${attempt}`} preview={loading} ready={!!viewer} onFinish={() => setShowLoader(false)} />
       )}
-      {settingsOpen && !failed && !inShowroom && (
+      {settingsOpen && viewer && !failed && !inShowroom && (
         <SettingsDialog
           settings={{ ...settings, minutes: editingMinute }}
           fovKey={fovKey}

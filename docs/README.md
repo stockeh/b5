@@ -36,6 +36,16 @@ Open [the drive](http://localhost:3000/), [the showroom](http://localhost:3000/s
 
 [Course](../components/flagstaff/course.ts) converts between slider percentages and survey stations. The survey extends past both ends of the playable road, so use `meters(percent)` and `percentage(meters)` for conversions. The URL parameter `m` takes a station in metres. Try [a wet bend](http://localhost:3000/?m=2499&wet=0.74) or [higher sun](http://localhost:3000/?m=8170&azimuth=128&altitude=25).
 
+### Mobile loading and recovery
+
+The [scene loader](../components/flagstaff/loading.ts) retries a transient download failure once. A request times out after 25 seconds without data. If no loading step or transfer advances for 60 seconds, the drive offers Retry. Both timers pause while the tab is hidden. The optional relief image can arrive after the road is ready.
+
+Phones download textures in parallel and decode up to three at once. Route indexing overlaps elevation decompression. The viewer tests shadow sampling while assets load.
+
+On mobile browsers with `KHR_parallel_shader_compile`, the [shader queue](../components/flagstaff/shader-queue.ts) tracks individual GPU programs. The car, mirrors and shadow variants compile during snow and landscape preparation. The local scenery follows once the scene has selected its visible tiles. Hidden damage parts, alternate wheels and inactive tiles can keep compiling during warmup and after Play. They remain drawable on demand. Mobile browsers without the extension use bounded batches before Play.
+
+A lost WebGL context requires a fresh viewer because the drive releases texture sources after upload. Recovery keeps the trip clock and mileage, parks the car at its last route station and starts mobile rendering at 75% scale. Stable driving restores resolution. A second loss within a minute offers a manual retry.
+
 ## Checks
 
 Use `pnpm lint`, `pnpm type-check` and `pnpm test` for the standard checks. For a production preview, stop the dev server, run `pnpm build`, then `pnpm start`.
@@ -43,6 +53,8 @@ Use `pnpm lint`, `pnpm type-check` and `pnpm test` for the standard checks. For 
 | Change | Focused check |
 | --- | --- |
 | Drive or rendering | With Chrome installed and the server running, use `pnpm test:drive` in another terminal. For screenshots at specific course percentages, run `node scripts/flagstaff/check.mjs 4.50 68.14 94.25`. |
+| Mobile startup | Run `pnpm test:startup` against a production preview in Chrome. It interrupts downloads and forces a WebGL context loss during Play, then checks that the car returns parked at the same station. |
+| Mobile shaders | Run `node scripts/flagstaff/shader-check.mjs` with Chrome and the server running. It compares five rendered frames with and without parallel compilation and checks that all deferred programs eventually link. |
 | Damage | With Chrome and `pnpm dev` running, use `pnpm test:crash`. The crash room returns 404 in production. |
 | Glass | Run `node scripts/flagstaff/glass/laminated-check.mjs` and `node scripts/flagstaff/glass/tempered-check.mjs`. |
 | Audio | With Chrome installed, run `pnpm test:audio`. Add `--render` for the [listening checks](../scripts/flagstaff/audio.md#listening-checks). |

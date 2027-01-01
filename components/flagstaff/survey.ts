@@ -160,7 +160,7 @@ export function alignment(points: Point[]) {
   return { sample, route, length, nearest };
 }
 
-export async function fetchData(file: string, signal: AbortSignal, request: AssetFetch = fetch) {
+export async function fetchData(file: string, signal?: AbortSignal, request: AssetFetch = fetch) {
   const res = await request("/flagstaff/" + file, { signal });
   if (!res.ok) throw new Error(`Could not load ${file} (${res.status})`);
   return res;
@@ -197,9 +197,13 @@ async function elevation(signal: AbortSignal, request: AssetFetch = fetch) {
 }
 
 export async function survey(signal: AbortSignal, request: AssetFetch = fetch) {
-  const [points, dem] = await Promise.all([
-    fetchData("route.json", signal, request).then((r) => r.json()),
+  // Index the route as soon as it arrives, while the larger grids inflate.
+  const [road, dem] = await Promise.all([
+    fetchData("route.json", signal, request).then((r) => r.json()).then(points => {
+      signal.throwIfAborted();
+      return alignment(points);
+    }),
     elevation(signal, request),
   ]);
-  return { ...alignment(points), ...dem };
+  return { ...road, ...dem };
 }

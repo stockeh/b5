@@ -8,7 +8,7 @@ import "./display-check.mjs";
 const { shutter } = await source("motion");
 const { snowMist } = await source("atmosphere");
 const { alignment } = await source("survey");
-const { mobileSamples } = await source("lighting");
+const { film, mobileSamples, sunshine } = await source("lighting");
 const { tireMarks } = await source("tire-marks");
 const { spray } = await source("spray");
 const { createVehicle } = await source("dynamics");
@@ -16,6 +16,10 @@ const { createVehicle } = await source("dynamics");
 // Safari can deliver a mixture of 16, 17 and 19 ms callbacks at 60 Hz.
 // Only a sustained slowdown should change the size of the driving buffer.
 const { mobileRenderScale } = await source("render-scale");
+const restored = mobileRenderScale(true);
+assert.equal(restored.scale, .75);
+for (let i = 0; i < 1000; i++) restored.update(1 / 60);
+assert.equal(restored.scale, 1, "Stable driving restores full resolution after context loss");
 const budget = mobileRenderScale();
 const pace = (frames, times) => {
   const changes = [];
@@ -185,6 +189,170 @@ assert.equal(samples([4, 2], [4, 2]), 2);
 assert.equal(samples([4, 2], [4], false), 0);
 assert.equal(samples([2], [4]), 0);
 assert.equal(samples([], []), 0);
+
+// A driver can stop reporting shader completion after WebGL context loss.
+// All three passes must be queued together and abort must release the wait.
+{
+  const prior = new THREE.WebGLRenderTarget();
+  let bound = prior;
+  const passes = [];
+  const renderer = {
+    extensions: { has: () => false },
+    getContext: () => ({ getExtension: () => null }),
+    shadowMap: { type: THREE.PCFShadowMap },
+    getDrawingBufferSize: size => size.set(742, 1615),
+    getRenderTarget: () => bound,
+    setRenderTarget(target) { bound = target; },
+    compileAsync() { passes.push(bound); return new Promise(() => {}); },
+  };
+  globalThis.matchMedia = () => ({ matches: false });
+  const scene = new THREE.Scene();
+  const frame = film({
+    renderer, mobile: true, scene, camera: new THREE.PerspectiveCamera(),
+    sky: { sun: new THREE.Vector3(0, 1, 0) }, sunDirection: new THREE.Vector3(1, 1, 0),
+    height: () => 1600,
+    grids: [{ step: 8, x: 0, z: 0, width: 1, height: 1, offset: 1500, scale: 1, data: [0] }],
+  }, sunshine());
+  delete globalThis.matchMedia;
+  const controller = new AbortController();
+  const preparing = frame.prepare(controller.signal);
+  assert.equal(passes.length, 3);
+  assert.ok(passes[0] && passes[0] === passes[1] && passes[2] === null);
+  assert.equal(bound, prior);
+  controller.abort();
+  await assert.rejects(preparing, { name: "AbortError" });
+  await assert.rejects(frame.prepare(controller.signal), { name: "AbortError" });
+  assert.equal(passes.length, 3);
+
+  // Include hidden and nested surfaces exactly once without reparenting.
+  const meshes = Array.from({ length: 40 }, () => new THREE.Mesh());
+  scene.add(...meshes.slice(1));
+  meshes[1].add(meshes[0]);
+  meshes[1].visible = false;
+  const groups = [];
+  renderer.info = { programs: [] };
+  renderer.compileAsync = async (group, camera, target) => {
+    if (target !== scene) return;
+    const objects = [];
+    group.traverse(object => { if (meshes.includes(object)) objects.push(object); });
+    if (objects.length) groups.push(objects);
+  };
+  const progress = [];
+  await frame.prepare(new AbortController().signal, undefined, undefined, async (done, total) => {
+    progress.push([done, total]);
+  });
+  assert.deepEqual(progress, [[1, 3], [2, 3]]);
+  assert(groups.length > 1 && groups.every(group => group.length <= 16));
+  assert.equal(groups.flat().length, meshes.length);
+  assert.deepEqual(new Set(groups.flat()), new Set(meshes));
+  assert.equal(meshes[0].parent, meshes[1]);
+  assert.equal(bound, prior);
+  frame.dispose();
+  prior.dispose();
+}
+
+// KHR drivers finish links out of order. A slow first pane must not
+// hold up the rest, or resolve uniforms before both sides are ready.
+{
+  const { shaderQueue } = await source("shader-queue");
+  const scene = new THREE.Scene(), model = new THREE.Group(), reserve = new THREE.Group();
+  const local = new THREE.Mesh(), remote = new THREE.Mesh();
+  const car = Array.from({length: 28}, () => new THREE.Mesh());
+  model.add(...car);
+  reserve.add(remote);
+  reserve.visible = false;
+  local.visible = false;
+  scene.add(model, local, reserve);
+  const target = new THREE.WebGLRenderTarget(), prior = new THREE.WebGLRenderTarget();
+  const camera = new THREE.Camera(), post = new THREE.Scene(), variants = new THREE.Group();
+  const controller = new AbortController();
+  const programs = [], seen = [], resolved = new Set();
+  let bound = prior, stalled = false, peak = 0;
+  const gl = {
+    flush() {},
+    isContextLost: () => false,
+    getProgramParameter(id, flag) {
+      assert.equal(flag, 42);
+      assert.equal(bound, prior);
+      return !stalled && (id !== 0 || programs.length >= 20);
+    },
+  };
+  const renderer = {
+    getContext: () => gl, info: { programs },
+    getRenderTarget: () => bound,
+    setRenderTarget(value) { bound = value; },
+    compile(group, view, lights) {
+      if (group === post) return assert.equal(bound, null);
+      assert.equal(bound, target);
+      assert.equal(lights, scene);
+      group.traverse(mesh => {
+        seen.push(mesh);
+        const add = () => {
+          const id = programs.length;
+          programs.push({ program: id, getUniforms() {
+            assert(gl.getProgramParameter(id, 42));
+            assert(!resolved.has(id));
+            resolved.add(id);
+          } });
+        };
+        add();
+        if (mesh === car[0]) add();
+        peak = Math.max(peak, programs.length - resolved.size);
+      });
+    },
+  };
+  const prepare = shaderQueue(renderer, scene, camera, target, { COMPLETION_STATUS_KHR: 42 }, controller.signal);
+  const settle = Promise.resolve().then(() => {
+    assert(seen.length > 0, "Queue starts before CPU settlement");
+    model.visible = false;
+    local.visible = true;
+  });
+  const more = await prepare(variants, post, camera, model, settle);
+  assert.deepEqual(seen, [...car, local]);
+  assert.equal(resolved.size, car.length + 2);
+  assert(peak <= 12 && peak >= 4);
+  await more();
+  assert.equal(seen.at(-1), remote);
+  assert.equal(remote.parent, reserve);
+  assert.equal(reserve.visible, false);
+  assert.equal(bound, prior);
+  stalled = true;
+  const blocked = prepare(variants, post, camera, model, Promise.resolve());
+  controller.abort();
+  await assert.rejects(blocked, { name: "AbortError" });
+  assert.equal(bound, prior);
+  prior.dispose();
+  target.dispose();
+}
+
+// A wrapper can separate materials that once shared an effect table.
+// A spare outside the body still needs its original uniform slot.
+{
+  const { bodywork } = await import("../../cars/1998b5a4/app/b5/finishes.ts");
+  const trim = bodywork(new THREE.Matrix4());
+  const car = new THREE.Group(), reserve = new THREE.Group();
+  reserve.visible = false;
+  const parts = ["Shut line", "Carrier graphite", "B5 black"].map(name => {
+    const material = new THREE.MeshStandardMaterial({ name });
+    trim.finish(material);
+    return new THREE.Mesh(new THREE.BufferGeometry(), material);
+  });
+  const key = parts[1].material.customProgramCacheKey();
+  parts[1].material.customProgramCacheKey = () => key + "/crush";
+  car.add(parts[0], parts[1]);
+  reserve.add(parts[2]);
+  trim.indexFinishes(new THREE.Scene().add(car, reserve));
+  for (const [i, { material }] of parts.entries()) {
+    const shader = {
+      ...THREE.ShaderLib.standard, uniforms: {}, customProgramCacheKey: material.customProgramCacheKey(),
+      normalMap: false, vertexAlphas: false, doubleSided: false,
+    };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.finishId.value, i);
+    const ids = Array.from(shader.fragmentShader.matchAll(/finishId == (\d+)/g), match => Number(match[1]));
+    assert.deepEqual(ids, i === 1 ? [1] : [0, 2]);
+  }
+}
 
 // The car and the world must share exactly the same pixel grid, including
 // at fractional resolutions with Safari's asymmetric toolbar inset.

@@ -10,7 +10,7 @@
   if (!root || !root.meter) return;
   const { mobile } = root.meter;
   root.meter.stop();
-  const inventory = JSON.parse(document.currentScript.dataset.sizes);
+  const inventory = JSON.parse(script.dataset.sizes);
   const files = {
     ...inventory.shared,
     ...(mobile ? inventory.mobile : inventory.desktop),
@@ -19,6 +19,7 @@
   let total = Object.values(files).reduce((a, b) => a + b, 0);
   const loaded = new Map();
   const [route, trace] = root.querySelectorAll("polyline");
+  trace.points.clear();
   const marker = root.querySelector("g");
   const label = root.querySelector("[data-label]");
   const value = root.querySelector("[data-value]");
@@ -52,6 +53,9 @@
     let owed = 0, since = 0;
     for (const task of tasks) {
       done += task.cost * task.part;
+      // Cold shader compiles vary widely on phones. The viewer reports
+      // actual groups, so the estimate cannot race past them and sit still.
+      if (mobile && task.id === "shaders") continue;
       if (task.started && task.part < 1) {
         owed += task.cost * (1 - task.part);
         since = Math.max(since, task.started, task.marked || 0);
@@ -126,14 +130,14 @@
     received += current - previous;
     wake();
   }
-  const observer = new PerformanceObserver(list => {
+  const observer = typeof PerformanceObserver === "undefined" ? null : new PerformanceObserver(list => {
     for (const entry of list.getEntries()) {
       if (!entry.decodedBodySize || entry.responseStatus >= 400) continue;
       const url = new URL(entry.name);
       if (url.origin === location.origin) bytes(url.pathname, entry.decodedBodySize);
     }
   });
-  observer.observe({ type: "resource", buffered: true });
+  try { observer?.observe({ type: "resource", buffered: true }); } catch { /* Stream counts still work. */ }
 
   let spent = 0, expected = 0, begun = 0, latest = 0;
   const find = id => tasks.find(task => task.id === id);
@@ -194,7 +198,7 @@
     },
     stop() {
       stopped = true;
-      observer.disconnect();
+      observer?.disconnect();
       cancelAnimationFrame(frame);
       if (glide) { bar.style.transform = "scaleX(" + shown + ")"; glide.cancel(); glide = null; }
     },

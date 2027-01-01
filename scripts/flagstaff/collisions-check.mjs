@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { root, source } from "./test-source.mjs";
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const { createCollisions } = await source("collisions");
 const { stepSeconds } = await source("game");
@@ -108,10 +107,6 @@ const { chase, MIN_FOV, MAX_FOV, DEFAULT_FOV } = await source("chase");
 const { meters } = await source("course");
 
 globalThis.fetch = async (path) => new Response(readFileSync(new URL(path.slice(1), root)));
-GLTFLoader.prototype.loadAsync = async function (url) {
-  const bytes = readFileSync(new URL(url.slice(1), root));
-  return this.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), "");
-};
 const signal = new AbortController().signal;
 const world = {
   ...await survey(signal), collisions: createCollisions(), scene: new THREE.Scene(),

@@ -70,5 +70,11 @@ export function reliefMap(east: Grid, region: Grid, walker: Grid, world: World, 
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
+  // The shaders only sample this atlas. Upload before assembling the rest
+  // of the route so the 33 MiB staging array can be collected on phones.
+  if (world.mobile && world.renderer) {
+    world.renderer.initTexture(texture);
+    texture.image.data = null;
+  }
   return { texture, bounds, regionalBounds, walkerBounds, slabBounds, detailedPeaks };
 }

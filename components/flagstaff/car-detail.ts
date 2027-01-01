@@ -134,6 +134,7 @@ export function carDetail({ scene, renderer, camera }: World, model: THREE.Group
     return true;
   }
   return {
+    patch,
     resize(width: number, height: number) {
       // Bound RGBA16F + D24 storage at 6.75 MiB even on tablets.
       // Only resize with the scene, never as the camera moves.

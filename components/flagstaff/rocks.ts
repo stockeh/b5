@@ -35,9 +35,13 @@ function reducedRock(source: THREE.BufferGeometry, shadow: boolean) {
 
 export async function outcrops(world: World, lamp?: THREE.SpotLight, direct?: THREE.DirectionalLight): Promise<Layer> {
   const path = bakedAsset("/flagstaff/rocks.glb");
-  const { scene } = await new GLTFLoader().loadAsync(world.assetURL?.(path) ?? path);
+  const { request = fetch, signal } = world;
+  const response = await request(path, { signal });
+  if (!response.ok) throw new Error(`Could not load ${path} (${response.status})`);
+  const { scene } = await new GLTFLoader().parseAsync(await response.arrayBuffer(), "/flagstaff/");
   if (world.mobile) await MeshoptSimplifier.ready;
   else if (landform) await lodReady();
+  signal?.throwIfAborted();
   type Block = {
     matrix: THREE.Matrix4;
     tint: THREE.Color;

@@ -1,8 +1,10 @@
 // Only active mobile draws contribute. A single shader stall, route seek,
 // paused tab or a parked clock tick says little about sustained throughput.
-export function mobileRenderScale() {
+export function mobileRenderScale(recovering = false) {
   const scales = [1, .875, .75, .625];
-  let level = 0, elapsed = 0, frames = 0, misses = 0, longest = 0;
+  // After context loss, rebuild smaller targets and earn the pixels back
+  // through the same measured recovery as a sustained frame-rate drop.
+  let level = recovering ? 2 : 0, elapsed = 0, frames = 0, misses = 0, longest = 0;
   let stable = 0, recovery = 6, settling = 0, sinceProbe = Infinity;
 
   function resetWindow() {

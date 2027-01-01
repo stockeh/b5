@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { abortable } from "./loading";
 
 // Some WebGL implementations silently return zero even for a comparison
 // against a freshly cleared depth buffer. Check the exact sampler used by
 // the game, once before scene compilation. Never read back a driving frame.
-export function shadowSampling(renderer: THREE.WebGLRenderer) {
+export async function shadowSampling(renderer: THREE.WebGLRenderer, signal: AbortSignal) {
   const depth = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
   depth.compareFunction = THREE.LessEqualCompare;
   depth.magFilter = depth.minFilter = THREE.LinearFilter;
@@ -21,16 +22,43 @@ export function shadowSampling(renderer: THREE.WebGLRenderer) {
         gl_FragColor = vec4(visible,0.,0.,1.);
       }`,
   });
-  const previous = renderer.getRenderTarget();
+  const scene = new THREE.Scene().add(new THREE.Mesh(plane, check));
+  const camera = new THREE.Camera();
   try {
-    renderer.setRenderTarget(source);
-    renderer.clear();
-    renderer.setRenderTarget(pixel);
-    renderer.render(new THREE.Mesh(plane, check), new THREE.Camera());
-    renderer.readRenderTargetPixels(pixel, 0, 0, 1, 1, rgba);
+    // Link the probe alongside network transfer. The first synchronous
+    // shader lookup on a cold WebKit process can take over a second.
+    const previous = renderer.getRenderTarget();
+    let compiled: Promise<unknown>;
+    try {
+      renderer.setRenderTarget(pixel);
+      compiled = renderer.compileAsync(scene, camera);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    await abortable(compiled, signal);
+    signal.throwIfAborted();
+
+    // Restore the framebuffer before yielding to texture uploads.
+    const current = renderer.getRenderTarget();
+    let reading: Promise<unknown>;
+    try {
+      renderer.setRenderTarget(source);
+      renderer.clear();
+      renderer.setRenderTarget(pixel);
+      renderer.render(scene, camera);
+      reading = renderer.readRenderTargetPixelsAsync(pixel, 0, 0, 1, 1, rgba);
+    } finally {
+      renderer.setRenderTarget(current);
+    }
+    try {
+      await abortable(reading, signal);
+    } catch {
+      signal.throwIfAborted();
+      // Preserve the hardware test if the pack-buffer fence fails.
+      renderer.readRenderTargetPixels(pixel, 0, 0, 1, 1, rgba);
+    }
     return rgba[0] > 250 ? THREE.PCFShadowMap : THREE.BasicShadowMap;
   } finally {
-    renderer.setRenderTarget(previous);
     plane.dispose();
     check.dispose();
     source.dispose();

@@ -5,6 +5,7 @@ import { aspen, bankTree, brush, creekTree, pine, seeded } from "./forest-model"
 import { onSideRoad } from "./road-junctions";
 import { gradeRoad } from "./terrain-grade";
 import { castsIntoView, shadowPixel } from "./shadow-grid";
+import { abortable } from "./loading";
 import type { Layer, RearView, World } from "./world";
 import { revisedVegetation as revised } from "./vegetation-switch";
 import { crownBias, crownCoverage, crownFragment, crownVaryings, crownVertex,
@@ -373,7 +374,7 @@ function treeVisibility(
 
 // Render eight different aspects of each model once. Far silhouettes keep
 // individual branch gaps without shipping another map or adding draw calls.
-function treeline(world: World, forms: Form[], bark: THREE.Material, leaf: THREE.Material) {
+async function treeline(world: World, forms: Form[], bark: THREE.Material, leaf: THREE.Material) {
   const { renderer } = world;
   const unit = profilePixelsPerMetre(world.mobile);
   const target = new THREE.WebGLRenderTarget(unit*12*varieties, unit*16*profiles, {
@@ -396,17 +397,39 @@ function treeline(world: World, forms: Form[], bark: THREE.Material, leaf: THREE
     wood.rotation.y = crown.rotation.y = row*2*Math.PI/profiles;
     scene.add(wood,crown);
   }
+  // Compile bark and needles together while the other landscape layers
+  // finish. Never hold the atlas framebuffer across an asynchronous wait.
+  if (world.mobile && renderer.extensions.has("KHR_parallel_shader_compile")) {
+    const previous = renderer.getRenderTarget();
+    try {
+      let linked: Promise<unknown>;
+      try {
+        renderer.setRenderTarget(target);
+        linked = renderer.compileAsync(scene, lens);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+      await (world.signal ? abortable(linked, world.signal) : linked);
+      world.signal?.throwIfAborted();
+    } catch (error) {
+      target.dispose();
+      throw error;
+    }
+  }
   const prior = renderer.getRenderTarget();
   const clear = renderer.getClearColor(new THREE.Color());
   const alpha = renderer.getClearAlpha();
-  renderer.setRenderTarget(target);
-  // Opaque samples over transparent black give the mip chain colour
-  // weighted by actual coverage, including subpixel branches.
-  renderer.setClearColor(0x000000, 0);
-  renderer.clear();
-  renderer.render(scene,lens);
-  renderer.setRenderTarget(prior);
-  renderer.setClearColor(clear, alpha);
+  try {
+    renderer.setRenderTarget(target);
+    // Opaque samples over transparent black give the mip chain colour
+    // weighted by actual coverage, including subpixel branches.
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene,lens);
+  } finally {
+    renderer.setRenderTarget(prior);
+    renderer.setClearColor(clear, alpha);
+  }
   return target;
 }
 
@@ -766,7 +789,13 @@ export async function forest(
   const grow = (i: number, detail: boolean) => canopy ? canopyPine(i, detail, world.mobile) : grown ? grownPine(i, detail, world.mobile) : pine(i, detail, true, world.mobile, revised);
   const forms = Array.from({ length: varieties }, (_, i) => grow(i, true));
   const shared = forms.map((_, i) => grow(i, false));
-  const atlas = treeline(world, shared, bark, leaf);
+  const atlas = await treeline(world, shared, bark, leaf).catch(error => {
+    tuftAtlas?.dispose();
+    roots.texture.dispose();
+    bark.dispose();
+    leaf.dispose();
+    throw error;
+  });
   const crownLight = canopy ? bakeCrownLight(world.renderer, shared, profiles, world.mobile ? 4 : 6, tuftAtlas!.colour) : null;
   if (tuftAtlas) {
     leaf.onBeforeCompile = tuftShader;

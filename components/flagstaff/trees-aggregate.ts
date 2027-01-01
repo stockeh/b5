@@ -215,7 +215,9 @@ export function canopyMips(src: Uint8Array, w: number, h: number) {
     }
     out.push({ data: bytes, width: W, height: H });
     if (W === 1 && H === 1) break;
-    const w2 = Math.max(1, W >> 1), h2 = Math.max(1, H >> 1), next = new Float32Array(w2 * h2 * 4);
+    // Each 2 × 2 block is read before its storage can be overwritten.
+    // Reuse the linear scratch pixels for every smaller level.
+    const w2 = Math.max(1, W >> 1), h2 = Math.max(1, H >> 1), next = data.subarray(0, w2 * h2 * 4);
     for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
       const a = 8 * (y * W + x), b = a + 4 * W, o = 4 * (y * w2 + x);
       for (let c = 0; c < 4; c++) next[o + c] = .25 * (data[a + c] + data[a + 4 + c] + data[b + c] + data[b + 4 + c]);
@@ -296,5 +298,10 @@ export function bakeCanopy(renderer: THREE.WebGLRenderer, mobile: boolean) {
   texture.anisotropy = mobile ? 1 : 4;
   texture.needsUpdate = true;
   renderer.initTexture(texture);
+  // The immutable needle atlas is sampled only on the GPU from here.
+  if (mobile) {
+    texture.image.data = null;
+    texture.mipmaps = [];
+  }
   return { colour: texture as THREE.Texture, dispose() { texture.dispose(); } };
 }
