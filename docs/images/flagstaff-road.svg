@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 116" width="480" height="116" role="img" aria-labelledby="title">
+  <title id="title">PROJECT B5</title>
+  <style>
+    .name { stroke: #293e38 }
+    .accent { stroke: #a56c36 }
+    @media (prefers-color-scheme: dark) {
+      .name { stroke: #ede8da }
+      .accent { stroke: #deb27a }
+    }
+  </style>
+  <g fill="none">
+    <g class="accent" stroke-width="2" transform="translate(-90 0)">
+      <path d="M150 39h133l26-16 14 9 25-17 29 24h133M193 45h94l22-14 15 10 24-17 24 21h95"/>
+      <path d="M316 22a17 17 0 0 1 23-5M328 10V2m-10 11-4-7m-3 14-7-4m34-4 3-6"/>
+    </g>
+    <g transform="translate(10 66)" stroke-linecap="square">
+      <g class="name" stroke-width="3.7">
+        <path d="M0 41V0h14a12 12 0 0 1 0 24H0"/>
+        <path d="M48 41V0h14a12 12 0 0 1 0 24H48m14 0 15 17"/>
+        <circle cx="117" cy="20.5" r="21"/>
+        <path d="M178 0v28a13 13 0 0 1-25 5"/>
+        <path d="M228 0h-25v41h25m-25-18h20"/>
+        <path d="M284 6a21 21 0 1 0 0 29"/>
+        <path d="M302 0h32m-16 0v41"/>
+      </g>
+      <g class="accent" stroke-width="4.5" transform="translate(386 0)">
+        <path d="M0 0h14a10 10 0 0 1 0 20H0m14 0h2a10.5 10.5 0 0 1 0 21H0V0"/>
+        <path d="M72 0H49l-2 19c4-3 8-4 13-4a13 13 0 1 1-12 19"/>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,128 @@
+{
+  "horizontal": "EPSG:32613",
+  "vertical": "NAVD88",
+  "easting": 475000,
+  "northing": 4430000,
+  "grids": [
+    {
+      "packed": "elevation.dem",
+      "x": -1664.5,
+      "z": 895.5,
+      "width": 2946,
+      "height": 2050,
+      "step": 1,
+      "scale": 0.01,
+      "offset": 1600,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-saddle.dem",
+      "x": -2815.5,
+      "z": 2304.5,
+      "width": 1664,
+      "height": 2048,
+      "step": 1,
+      "scale": 0.01,
+      "offset": 1850,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-crest.dem",
+      "x": -4095.5,
+      "z": 3712.5,
+      "width": 1792,
+      "height": 1664,
+      "step": 1,
+      "scale": 0.01,
+      "offset": 1950,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-walker.dem",
+      "x": -4479.5,
+      "z": 4864.5,
+      "width": 1152,
+      "height": 2944,
+      "step": 1,
+      "scale": 0.01,
+      "offset": 1950,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-flatirons.dem",
+      "x": -1023,
+      "z": 2817,
+      "width": 768,
+      "height": 768,
+      "step": 2,
+      "scale": 0.05,
+      "offset": 1600,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-mid.dem",
+      "x": -5000,
+      "z": 0,
+      "width": 1250,
+      "height": 1251,
+      "step": 8,
+      "scale": 0.02,
+      "offset": 1500,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-south.dem",
+      "x": -5000,
+      "z": 10000,
+      "width": 1024,
+      "height": 576,
+      "step": 8,
+      "scale": 0.02,
+      "offset": 1600,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y442_CO_DRCOG_2020_B20.tif",
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-west.dem",
+      "x": -13184,
+      "z": 5400,
+      "width": 1024,
+      "height": 576,
+      "step": 8,
+      "scale": 0.02,
+      "offset": 1600,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x46y443_CO_DRCOG_2020_B20.tif",
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_DRCOG_2020_B20/TIFF/USGS_1M_13_x47y443_CO_DRCOG_2020_B20.tif"
+      ]
+    },
+    {
+      "packed": "elevation-far.dem",
+      "x": -16384,
+      "z": -14336,
+      "width": 1025,
+      "height": 1025,
+      "step": 32,
+      "scale": 0.05,
+      "offset": 1000,
+      "sources": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/historical/n40w106/USGS_1_n40w106_20261110.tif",
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/historical/n41w106/USGS_1_n41w106_20260708.tif"
+      ]
+    }
+  ]
+}

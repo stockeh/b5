@@ -1,0 +1,463 @@
+.showroom {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fafbfc;
+  background: #111317 var(--opening, none) center / cover no-repeat;
+  font-family: var(--font-red-hat-text), sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --pad: clamp(16px, 2.8vw, 52px);
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
+  --top: max(4dvh, env(safe-area-inset-top), 14px);
+  --bottom: max(4dvh, env(safe-area-inset-bottom), 16px);
+  --size: 60px;
+  --gap: 10px;
+  --spring: 360ms cubic-bezier(.2, .88, .27, 1.12);
+}
+
+@media (aspect-ratio < 277/198) {
+  .showroom {
+    background-image: var(--portrait, none);
+  }
+}
+
+.showroom canvas {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  display: block;
+  touch-action: none;
+}
+
+.showroom[data-ready="false"] canvas {
+  opacity: 0;
+}
+
+.showroom canvas:active {
+  cursor: grabbing;
+}
+
+.showroom::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(ellipse 560px 210px at top left, #0008, transparent);
+}
+
+.showroom[data-view="Brakes"]::after {
+  background: radial-gradient(ellipse 640px 230px at top left, #000c 25%, transparent);
+}
+
+.showroom header,
+.tools,
+.dock {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  z-index: 1;
+}
+
+.showroom header {
+  left: var(--left);
+  top: var(--top);
+  gap: 19px;
+  pointer-events: none;
+  text-shadow: 0 1px 14px #0007;
+}
+
+.showroom header > svg {
+  width: 70px;
+}
+
+.showroom header div {
+  padding-left: 19px;
+  border-left: 1px solid #ffffff45;
+}
+
+.showroom h1 {
+  font-size: 20px;
+  letter-spacing: -.025em;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.showroom p {
+  margin-top: 3px;
+  font-size: 13px;
+  color: #d4d7db;
+  font-weight: 500;
+}
+
+.showroom header a,
+.home {
+  pointer-events: auto;
+  text-underline-offset: 3px;
+}
+
+.showroom header a:hover {
+  text-decoration: underline;
+}
+
+.showroom p span {
+  margin-inline: 3px;
+}
+
+.showroom [role="alert"] {
+  position: absolute;
+  bottom: 12%;
+  inset-inline: 10%;
+  text-align: center;
+  text-shadow: 0 1px 6px #000;
+}
+
+.showroom button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 40px;
+  transition: background-color .16s, color .16s, transform .16s;
+}
+
+.showroom button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+.showroom button:active {
+  transform: scale(.94);
+}
+
+.tools,
+.home,
+.cameras,
+.wheels > button,
+.wheelOptions,
+.extras > div > button {
+  border: 1px solid #ffffff2b;
+  background: linear-gradient(155deg, #ffffff0e, transparent 65%), #1a1d22c9;
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow: inset 0 1px 0 #ffffff0e, 0 5px 20px #0003;
+  border-radius: 40px;
+}
+
+.tools {
+  right: var(--right);
+  top: var(--top);
+}
+
+.tools button,
+.showroom .home {
+  width: 44px;
+  height: 44px;
+}
+
+.tools svg,
+.home svg,
+.views svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.8;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+}
+
+.zoom::after {
+  content: "";
+  margin: 0 3px;
+  height: 18px;
+  width: 1px;
+  background: #ffffff35;
+}
+
+/* The camera button opens in place, folding away the adjacent controls. */
+.dock {
+  --expanded: min(498px, 100vw - var(--left) - var(--right));
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  user-select: none;
+}
+
+.cameras {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  width: var(--size);
+  height: var(--size);
+  transition: width var(--spring), background-color .18s;
+}
+
+.round {
+  flex: none;
+  position: relative;
+  width: calc(var(--size) - 2px);
+  height: calc(var(--size) - 2px);
+}
+
+.wheels .round {
+  width: var(--size);
+  height: var(--size);
+}
+
+.round svg {
+  width: 23px;
+  height: 23px;
+  stroke-width: 1.7;
+  transition: transform .28s, opacity .18s;
+}
+
+.cameras .round svg:last-child,
+.dock[data-expanded="true"] .round svg:first-child {
+  position: absolute;
+  transform: scale(.5) rotate(-60deg);
+  opacity: 0;
+}
+
+.dock[data-expanded="true"] .round svg:last-child {
+  opacity: 1;
+  transform: none;
+}
+
+.views,
+.extras {
+  display: flex;
+  align-items: center;
+  flex: none;
+  transform-origin: left;
+}
+
+.extras {
+  max-width: 310px;
+  transition: max-width var(--spring), transform .3s, opacity .2s .08s;
+}
+
+.extras > div {
+  padding-left: var(--gap);
+}
+
+.views {
+  padding-right: 5px;
+  width: calc(var(--expanded) - var(--size));
+  transform: scale(.85);
+  opacity: 0;
+  transition: transform var(--spring), opacity .12s;
+}
+
+.views button {
+  flex: 1;
+  gap: 7px;
+  height: calc(var(--size) - 12px);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dock[data-expanded="true"] .cameras {
+  width: var(--expanded);
+  background-color: #16191de0;
+}
+
+.dock[data-expanded="true"] .views {
+  opacity: 1;
+  transform: none;
+  transition-delay: .06s;
+}
+
+.dock[data-expanded="true"] .extras {
+  max-width: 0;
+  opacity: 0;
+  transform: scale(.6);
+  transition: max-width var(--spring), transform .2s, opacity .12s;
+}
+
+.cameras .round:focus-visible,
+.views button:focus-visible {
+  outline-offset: -4px;
+}
+
+.wheels {
+  position: relative;
+}
+
+.wheelOptions {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  width: min(276px, 100vw - var(--left) - var(--right));
+  gap: 3px;
+  padding: 6px;
+  border-radius: 23px;
+  background-color: #181a1ee8;
+  transform-origin: bottom right;
+  animation: rise var(--spring);
+}
+
+/* The independent model viewer has no performance panel. */
+.extras > .wheels:only-child .wheelOptions {
+  right: calc(var(--size) + var(--gap) / 2);
+  translate: 50%;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: scale(.85) translateY(8px); }
+}
+
+.showroom .wheelOptions button {
+  display: grid;
+  grid-template-columns: 1fr auto 16px;
+  padding: 0 12px;
+  gap: 9px;
+  height: 46px;
+  border-radius: 16px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wheelOptions span {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: .8;
+}
+
+.wheelOptions svg {
+  width: 16px;
+  stroke-width: 2.2;
+}
+
+@media (hover: hover) {
+  .tools button:hover,
+  .cameras button:hover,
+  .wheelOptions button:hover {
+    background-color: #ffffff1f;
+  }
+
+  .showroom .home:hover,
+  .extras > div > button:hover {
+    background-color: #373b42e8;
+  }
+}
+
+.wheels > button[aria-expanded="true"] {
+  background-color: #464a51;
+}
+
+.showroom .views button[aria-pressed="true"],
+.showroom .wheelOptions button[aria-pressed="true"] {
+  background: #f7f8fa;
+  color: #15171b;
+}
+
+@media (max-width: 720px), (max-height: 540px) {
+  .showroom {
+    --pad: 14px;
+    --size: 54px;
+    --gap: 8px;
+    --top: max(14px, env(safe-area-inset-top));
+  }
+
+  .showroom header {
+    gap: 11px;
+  }
+
+  .showroom header > svg {
+    width: 54px;
+  }
+
+  .showroom header div {
+    padding-left: 11px;
+  }
+
+  .showroom h1 {
+    font-size: 17px;
+  }
+
+  .showroom p {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+
+  .showroom p span {
+    margin-inline: 1px;
+  }
+}
+
+@media (max-width: 590px) {
+  .showroom header > svg,
+  .showroom:not([data-view="Cockpit"]) .zoom {
+    display: none;
+  }
+
+  .showroom header div {
+    padding: 0;
+    border: 0;
+  }
+
+  .dock {
+    --expanded: min(410px, 100vw - var(--left) - var(--right));
+  }
+
+  .views button {
+    flex-direction: column;
+    gap: 2px;
+    height: calc(var(--size) - 8px);
+    font-size: 11px;
+  }
+
+  .views svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+@media (max-width: 396px) {
+  .showroom {
+    --pad: 10px;
+    --gap: 6px;
+    --size: 50px;
+  }
+
+  .tools button,
+  .showroom .home {
+    width: 40px;
+    height: 42px;
+  }
+
+  .showroom header {
+    gap: 8px;
+  }
+
+  .showroom h1 {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 359px) {
+  .showroom .zoom {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) {
+  .showroom {
+    --bottom: max(10px, env(safe-area-inset-bottom));
+    --top: max(10px, env(safe-area-inset-top));
+    --size: 50px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showroom *,
+  .showroom button {
+    transition: none !important;
+    animation: none !important;
+  }
+}

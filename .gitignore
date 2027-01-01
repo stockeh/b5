@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+build/
+.vercel/
+.env*
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.DS_Store
+__pycache__/
+.venv/
+.ruff_cache/
+*.blend
+*.blend[0-9]*
+
+# Private working files and history backups
+*.bundle
+IMG_*.*
+*.heic
+*.HEIC
+*.mov
+*.MOV

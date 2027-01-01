@@ -1,0 +1,59 @@
+# Developer guide
+
+[PROJECT B5](../README.md) · [Driving guide](drive.md) · [Project map](#project-map) · [Checks](#checks) · [Assets and deployment](#assets-and-deployment)
+
+## Local setup
+
+Run commands from the repository root. The game and showroom share a Next.js app, so one install covers both. The web build uses the checked-in models, audio and landscape. You can work on the game without Blender or the original survey files.
+
+Use Node.js 26 and pnpm 12.31.0 as specified in [`.nvmrc`](../.nvmrc) and [`package.json`](../package.json). With nvm, run `nvm install` once and `nvm use` in subsequent shells. If needed, install pnpm with `npm install -g pnpm@12.31.0`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [the drive](http://localhost:3000/), [the showroom](http://localhost:3000/showroom) or [the development crash room](http://localhost:3000/crash) in a WebGL 2 browser. The first build needs access to Google Fonts.
+
+## Project map
+
+| To change | Start here |
+| --- | --- |
+| Home, settings and input | [Drive](../app/drive.tsx) connects [Home](../app/home.tsx), [pointer handling](../app/pointers.ts) and [touch controls](../app/touch-controls.tsx) to the game. |
+| Scene and camera | [Viewer](../components/flagstaff/viewer.ts) loads the world and runs the Three.js render loop. [Chase](../components/flagstaff/chase.ts) handles the three driving cameras. |
+| Road and landscape | [Survey](../components/flagstaff/survey.ts) reads [route and elevation data](../public/flagstaff). [Road](../components/flagstaff/road.ts) builds the visible surface. [Ground](../components/flagstaff/ground.ts) samples the surface at each tire. |
+| Handling and power | [Session](../components/flagstaff/session.ts) advances the [vehicle](../components/flagstaff/dynamics.ts) and [drivetrain](../components/flagstaff/powertrain.ts). See [Casual mode](../scripts/flagstaff/casual.md), [chassis calibration](../scripts/flagstaff/dynamics.md) and [Stage III gearing](../scripts/flagstaff/powertrain.md). |
+| Bodywork and wheels | The [assembly](../cars/1998b5a4/app/b5/assembly.ts) and [finishes](../cars/1998b5a4/app/b5/finishes.ts) are shared. The [driving rig](../components/flagstaff/car.ts) adds suspension travel, wheel pivots and brake lights. |
+| Showroom | [Showroom page](../app/showroom/page.tsx) mounts the [car viewer](../cars/1998b5a4/app/b5/showroom.tsx) and [dyno](../app/showroom/performance.tsx). The [studio](../cars/1998b5a4/app/b5/studio.ts) creates the floor and lights. |
+| Collisions and glass | Start with [collisions](../components/flagstaff/collisions.ts), [deformation](../components/flagstaff/crumple.ts) and [glass](../components/flagstaff/glass). Reproduce a hit in the [crash room](drive.md#crash-room). |
+| Sun, weather and sound | [Astronomy](../components/flagstaff/astronomy.ts) sets the sun and moon. [Lighting](../components/flagstaff/lighting.ts) and [atmosphere](../components/flagstaff/atmosphere.ts) shade the scene. The [mixer](../components/flagstaff/audio.ts) uses [local clips](../public/audio). |
+
+### How a frame works
+
+[Drive](../app/drive.tsx) creates the viewer and passes in controls and settings. The viewer loads the survey and B5, creates a session, then asks it for a pose to draw. The session runs physics at **240 Hz** and interpolates the displayed pose between steps. Keep tire forces and collisions in the fixed step so handling stays consistent across display refresh rates.
+
+[Game types](../components/flagstaff/game.ts) use SI units and radians. Y points up. At zero yaw the car faces negative Z. Wheels are ordered front left, front right, rear left, rear right.
+
+[Course](../components/flagstaff/course.ts) converts between slider percentages and survey stations. The survey extends past both ends of the playable road, so use `meters(percent)` and `percentage(meters)` for conversions. The URL parameter `m` takes a station in metres. Try [a wet bend](http://localhost:3000/?m=2499&wet=0.74) or [higher sun](http://localhost:3000/?m=8170&azimuth=128&altitude=25).
+
+## Checks
+
+Use `pnpm lint`, `pnpm type-check` and `pnpm test` for the standard checks. For a production preview, stop the dev server, run `pnpm build`, then `pnpm start`.
+
+| Change | Focused check |
+| --- | --- |
+| Drive or rendering | With Chrome installed and the server running, use `pnpm test:drive` in another terminal. For screenshots at specific course percentages, run `node scripts/flagstaff/check.mjs 4.50 68.14 94.25`. |
+| Damage | With Chrome and `pnpm dev` running, use `pnpm test:crash`. The crash room returns 404 in production. |
+| Glass | Run `node scripts/flagstaff/glass/laminated-check.mjs` and `node scripts/flagstaff/glass/tempered-check.mjs`. |
+| Audio | With Chrome installed, run `pnpm test:audio`. Add `--render` for the [listening checks](../scripts/flagstaff/audio.md#listening-checks). |
+| B5 model | Compare [left](http://localhost:3000/showroom?detail=FenderLeft) and [right](http://localhost:3000/showroom?detail=FenderRight) profiles. The [fender](../scripts/flagstaff/fender-check.mjs) and [mirror](../scripts/flagstaff/mirror-check.mjs) checks measure the exported geometry. |
+
+Browser checks default to port 3000. Set `FLAGSTAFF_URL` to target another server. Screenshots and audio renders go under `build/flagstaff/check/`. Use [the frame meter](http://localhost:3000/?fps=1) to see frame rate, 95th percentile frame time and mobile resolution scaling. See [rendering and performance](../scripts/flagstaff/rendering.md) for repeatable comparisons.
+
+## Assets and deployment
+
+- **Shared car.** `public/b5` links to [the car assets](../cars/1998b5a4/public/b5). One export updates the drive and showroom. [Car notes](../cars/1998b5a4/README.md) cover the standalone viewer and model rebuild.
+- **Landscape.** [Production notes](../scripts/flagstaff/README.md) cover survey processing and terrain generation. The optional [Blender workflow](../scripts/flagstaff/blender.md) uses `uv run scripts/flagstaff/blender.py` followed by `uv run scripts/flagstaff/blender_verify.py`. Back up manual edits before rebuilding the scene or exported rocks.
+- **Local files.** Keep original photos, videos, source archives, Blender masters and comparison galleries out of Git and public assets. Store working files in the ignored `build/` and `cars/1998b5a4/references/` directories. Check the [material inventory](../scripts/flagstaff/materials.md) and [car credits](../cars/1998b5a4/public/b5/credits.txt) before sharing assets. The processed Megascans maps ship as part of the game.
+- **Images.** The [README](../README.md) uses [in-game renders](images/) from the *Last Light* trailer cameras. The cover uses shot 451 at 5:39 PM. The collage uses frames 275, 326, 230, 422 and 614 in reading order, with the snowy finish set to 5:16 PM. For the separate [social preview](../public/og/b5.jpg), run `node scripts/flagstaff/og.mjs` with Chrome installed to render the 55 mm roadside view at 28.23% of the route, 7:29 AM.
+- **Hosting.** Use the repository root for Next.js. On Vercel CI, [stage-car.mjs](../scripts/stage-car.mjs) copies the car assets in place of the symlink. [Social metadata](../app/social.ts) uses `VERCEL_PROJECT_PRODUCTION_URL` by default on Vercel. Set `SITE_URL` to the full public URL before building elsewhere.

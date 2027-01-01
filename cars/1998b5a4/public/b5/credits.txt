@@ -1,0 +1,47 @@
+1998 Audi A4 1.8T · B5
+
+Body mesh and texture
+1998 Audi A4 Quattro by nmt-ltd
+https://sketchfab.com/3d-models/1998-audi-a4-quattro-c3faf02dd40b400093e71ecbae22ff6a
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The aligned Quattro scan was cropped and lowered. The panels, lamp and window openings were traced and fitted to the scan and reference measurements. The lighter mesh keeps the original 8K atlas for selected details. The pearl paint, glass, plate pocket, trim, emblems, wheels, suspension, engine and interior are custom adaptations.
+
+Reflection and lighting environment
+Empty Workshop by Sergej Majboroda, Poly Haven
+https://polyhaven.com/a/empty_workshop
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Daylight environment
+Abandoned Parking by Sergej Majboroda, Poly Haven
+https://polyhaven.com/a/abandoned_parking
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Pavement
+Asphalt 02 by Rob Tuytel, Poly Haven
+https://polyhaven.com/a/asphalt_02
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Cabin upholstery
+Polar Fleece by Rico Cilliers and colormass, Poly Haven
+https://polyhaven.com/a/polar_fleece
+CC0 https://creativecommons.org/publicdomain/zero/1.0/
+The carpet uses a 512-pixel fleece normal map and the fleece height
+map for the variation in its blue pile.
+
+Upholstery detail
+Quixel Megascans, Fab Standard License
+Top Grain Smooth Black
+https://www.fab.com/listings/b6eb212b-7364-41c2-9121-d9cc301cbea2
+Plush Carpet
+https://www.fab.com/listings/aea27a63-30ce-43fe-b7ec-cb9070f0ef31
+The game and showroom use a shared 512-pixel texture of leather grain,
+creases and carpet tufts over the original B5 trim colours.
+
+Shared B5 components
+2000 Audi S4, supplied FBX and textures
+https://sketchfab.com/3d-models/2000-audi-s4-9ce3220522c547eba9d36ca7a37699c3
+Adapted to the A4 with fitted front and rear bumpers, rocker trim, grille,
+headlight covers, mirror housings, Euro decklid, running gear and engine.
+The S4 comparison uses the same aligned body, paint, lighting and cockpit.

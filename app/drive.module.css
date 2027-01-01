@@ -1,0 +1,420 @@
+.drive {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #181818;
+  color: white;
+  font-family: var(--font-red-hat-text), sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  --pad: clamp(18px, 2.6vw, 52px);
+  --edge: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
+  --bottom: max(var(--pad), env(safe-area-inset-bottom));
+  --toolbar-height: 44px;
+  --control-height: 56px;
+  --icon-overhang: 5px;
+  --transport-gap: clamp(10px, 1.3vw, 20px);
+  /* Keep the pedal-to-toolbar gap stable as Safari's bars change height. */
+  --controls-bottom: calc(var(--bottom) + var(--toolbar-height) + clamp(12px, 4.5svh, 42px));
+  --hud-fill: #1116;
+  --hud-border: 1px solid #fffb;
+  --hud-radius: 10px;
+  --hud-font: 550 12px/1.5 var(--font-red-hat-mono), monospace;
+  --hud-tracking: 1px;
+  --hud-shadow: 0 1px 4px #000c;
+}
+
+/* Safari can start text selection on the HUD or an individual button. */
+.drive,
+.drive * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.scene,
+.interactive {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.interactive {
+  cursor: grab;
+  touch-action: none;
+}
+
+.interactive:active {
+  cursor: grabbing;
+}
+
+.swipe {
+  display: none;
+}
+
+/* Safari can keep the solid edge colors of a fixed loading screen for
+   the whole session. Paint past the viewport from the very first frame. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: browser) and ((width <= 500px) or (height <= 500px)) {
+    :global(html):has(.drive:not([hidden])) {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    .drive {
+      /* Extra scenery behind the status bar and compact toolbar. */
+      --scene-top: 64px;
+      --scene-bottom: 100px;
+      position: absolute;
+      inset: var(--scene-top) 0 auto;
+      height: 100dvh;
+      overflow: visible;
+    }
+
+    .drive > canvas {
+      position: absolute;
+      top: calc(-1 * var(--scene-top));
+      /* Keep the WebGL buffer stable while the controls follow 100dvh. */
+      height: calc(100lvh + var(--scene-top) + var(--scene-bottom));
+    }
+
+    @media (orientation: landscape) {
+      .drive {
+        --scene-top: 110px;
+        --scene-bottom: 0px;
+      }
+    }
+  }
+}
+
+/* Only the wheel on Home accepts a native page pan. Keep the page
+   scrollable through Play so switching modes leaves the toolbar alone. */
+@media (display-mode: browser) and (pointer: coarse) and (max-width: 1100px) {
+  :global(html):has(.drive[data-ready="true"]:not([hidden])) {
+    overflow: hidden auto;
+    overscroll-behavior: none;
+    scrollbar-width: none;
+  }
+
+  :global(body):has(.drive[data-ready="true"]:not([hidden])) {
+    --page-height: calc(100lvh + 500lvmax);
+    min-height: var(--page-height);
+  }
+
+  .drive[data-ready="true"] {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    container-type: size;
+    background: transparent;
+  }
+
+  /* Safari paints solid bars over sticky and fixed layers. Keep the
+     extended canvas in the page and counter the native scroll one-to-one.
+     Clip at the document ends so the extra scenery can't grow the range. */
+  @supports (-webkit-touch-callout: none) and (animation-timeline: scroll()) {
+    @media (width <= 500px) or (height <= 500px) {
+      :global(body):has(.drive[data-ready="true"]:not([hidden])) {
+        position: relative;
+        overflow: clip;
+      }
+
+      .drive[data-ready="true"] {
+        position: absolute;
+        top: var(--scene-top);
+        animation: pinScene linear both;
+        animation-timeline: scroll(root block);
+      }
+    }
+  }
+
+  .drive > :not(dialog, .swipe) {
+    touch-action: none;
+  }
+
+  .drive dialog {
+    overscroll-behavior: contain;
+  }
+
+  .drive dialog::backdrop {
+    touch-action: none;
+  }
+
+  /* The large viewport is the space available with the bars minimized. */
+  @container (height < calc(100lvh - 4px)) {
+    .swipe {
+      display: block;
+      position: absolute;
+      right: var(--right);
+      bottom: var(--bottom);
+      width: clamp(52px, 19vw, 80px);
+      height: clamp(152px, 36dvh, 340px);
+      overflow: hidden;
+      touch-action: pan-y;
+      border: 1px solid #fffa;
+      border-radius: 14px;
+      background: linear-gradient(#ffffff0c, transparent 50%), var(--hud-fill);
+      box-shadow: inset 0 1px 4px #fff1, 0 2px 12px #0002;
+    }
+
+    .swipe span {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse 90% 24%, #fff2, transparent);
+      filter: drop-shadow(0 1px 2px #0006);
+    }
+
+    @media (orientation: landscape) {
+      .swipe {
+        width: clamp(48px, 16svh, 68px);
+        height: min(52dvh, 226px);
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .swipe span {
+        animation: glide 2.6s infinite;
+      }
+    }
+  }
+}
+
+@keyframes pinScene {
+  from { transform: translateY(calc(-1 * var(--scene-top))); }
+  to { transform: translateY(calc(var(--page-height) - 100dvh - var(--scene-top))); }
+}
+
+@keyframes glide {
+  0%, 18% {
+    opacity: .85;
+    transform: translateY(30%);
+    animation-timing-function: cubic-bezier(.4, 0, .2, 1);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-30%);
+  }
+  74% {
+    opacity: 0;
+    transform: translateY(-33%);
+  }
+  75% {
+    opacity: 0;
+    transform: translateY(33%);
+  }
+  100% {
+    opacity: .85;
+    transform: translateY(30%);
+  }
+}
+
+/* Leave the scene unobstructed behind the live lens and lighting controls. */
+.drive:has(dialog[open]) > :not(canvas, dialog) {
+  opacity: 0;
+}
+
+.instruments,
+.transport {
+  position: absolute;
+  left: var(--edge);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px #000c, 0 0 14px #0007;
+}
+
+.instruments {
+  top: max(var(--pad), env(safe-area-inset-top));
+  width: clamp(112px, min(max(124px, 20vw), 22svh), 198px);
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+/* Keep the speed readout above the steering rail with Safari's toolbar open. */
+@media (any-pointer: coarse) and (max-height: 320px) {
+  .instruments {
+    width: clamp(70px, 30dvh, 96px);
+  }
+}
+
+.instruments canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 50%;
+  background: #101112b8;
+  border: 1px solid #fff7;
+  box-shadow: 0 2px 14px #0003;
+  filter: grayscale(1);
+}
+
+.readout {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  line-height: 1;
+  margin-top: 12px;
+  font-size: min(21cqi, 36px);
+  white-space: nowrap;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+}
+
+.readout small {
+  font-size: 0.52em;
+  font-weight: 550;
+  letter-spacing: 0;
+  margin-left: 0.3em;
+}
+
+.timing:not(:empty) {
+  display: block;
+  width: max-content;
+  margin-top: 8px;
+  padding: 3px 7px;
+  background: #101112b8;
+  border-radius: 5px;
+  font: 550 11px/1.4 var(--font-red-hat-mono), monospace;
+}
+
+.gear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-left: 0.55em;
+  font-size: 0.7em;
+  width: 1.4em;
+  aspect-ratio: 1;
+  border: var(--hud-border);
+  border-radius: 5px;
+  background: var(--hud-fill);
+}
+
+.transport {
+  bottom: var(--bottom);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: var(--transport-gap);
+  width: min(435px, calc(100vw - var(--edge) - var(--right)));
+}
+
+.transport button,
+.transport input {
+  pointer-events: auto;
+}
+
+.transport button {
+  touch-action: none;
+  cursor: pointer;
+  min-height: var(--toolbar-height);
+  min-width: var(--toolbar-height);
+  display: grid;
+  place-items: center;
+  margin-inline: calc(-1 * var(--icon-overhang));
+  filter: drop-shadow(0 1px 3px #000b);
+}
+
+@media (hover: hover) {
+  .transport button:hover {
+    filter: drop-shadow(0 1px 4px #000);
+  }
+}
+
+.transport button:focus-visible {
+  outline: none;
+}
+
+.transport button:focus-visible svg {
+  stroke-width: 3;
+  border-radius: 50%;
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+}
+
+.error button {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 9px 19px;
+  background: #10101090;
+  border: 1px solid #fff7;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.error button:hover {
+  background: #161616d9;
+}
+
+.transport input {
+  touch-action: none;
+  flex: 1;
+  width: 0;
+  height: 38px;
+  appearance: none;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(#fffd, #fffd) center / 100% 3px no-repeat;
+  filter: drop-shadow(0 1px 3px #000b);
+}
+
+@media (pointer: coarse) and (max-width: 1100px) {
+  .gear {
+    margin-left: 10px;
+    width: 26px;
+    border-radius: var(--hud-radius);
+    font: var(--hud-font);
+    letter-spacing: var(--hud-tracking);
+    text-shadow: var(--hud-shadow);
+  }
+
+  .transport input {
+    height: var(--toolbar-height);
+  }
+}
+
+.transport input::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: white;
+}
+
+.transport input::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: none;
+  background: white;
+}
+
+.transport input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.transport input:focus-visible::-moz-range-thumb {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.transport output {
+  width: 7ch;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.error {
+  position: absolute;
+  inset: 0;
+  padding: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 18px;
+  background: #151515;
+}

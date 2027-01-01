@@ -1,0 +1,166 @@
+.controls {
+  display: none;
+}
+
+.controls,
+.reset {
+  --control-width: min(174px, (100vw - var(--edge) - var(--right) - 18px) / 2);
+  --pedal-gap: 8px;
+  --pedal-width: calc((var(--control-width) * 0.8 - var(--pedal-gap)) / 2);
+}
+
+.reset,
+.steering,
+.pedals button {
+  height: var(--control-height);
+  background: var(--hud-fill);
+  border: var(--hud-border);
+  border-radius: var(--hud-radius);
+}
+
+.reset,
+.pedals button {
+  font: var(--hud-font);
+  text-shadow: var(--hud-shadow);
+  text-transform: uppercase;
+  letter-spacing: var(--hud-tracking);
+}
+
+.reset {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--controls-bottom);
+  width: var(--pedal-width);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.reset:not([hidden]) {
+  display: grid;
+  place-items: center;
+}
+
+.reset:active {
+  background: #fff4;
+  border-color: white;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reset span {
+    animation: blink 1.15s infinite ease-out;
+  }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: .55; }
+  8% { opacity: 1; }
+}
+
+@media (any-pointer: coarse) {
+  /* Clear the handbrake in portrait. Wide layouts have a central gap. */
+  @media (orientation: portrait) or (width < 500px) {
+    .reset {
+      bottom: max(calc(30% - var(--control-height) / 2), calc(var(--controls-bottom) + 116px));
+    }
+  }
+
+  .controls {
+    /* Reserve the full width from the handbrake's touch target down.
+       Missed presses and drags in the gaps must not start a camera pan. */
+    position: absolute;
+    inset: auto 0 0;
+    padding: 12px var(--right) var(--controls-bottom) var(--edge);
+    display: flex;
+    gap: 18px;
+    justify-content: space-between;
+    align-items: end;
+    touch-action: none;
+  }
+
+  .steering,
+  .pedals {
+    width: var(--control-width);
+  }
+
+  .steering,
+  .pedals button {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .steering::before {
+    content: "";
+    position: absolute;
+    inset-inline: 14px;
+    height: 10px;
+    background: linear-gradient(90deg, transparent 45%, #fffb 45% 55%, transparent 55%) center / 10px;
+  }
+
+  .thumb {
+    position: relative;
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 34px;
+    border-radius: 5px;
+    background: #fff;
+    box-shadow: 0 1px 5px #0004;
+  }
+
+  .thumb::after {
+    content: "";
+    width: 1.5px;
+    height: 17px;
+    background: #17171788;
+  }
+
+  .pedals {
+    display: grid;
+    gap: var(--pedal-gap);
+    grid-template-columns: repeat(2, var(--pedal-width));
+    justify-content: end;
+  }
+
+  .pedals button:first-child {
+    grid-column: 1 / -1;
+    height: calc(var(--control-height) / 2);
+  }
+
+  /* Extend the handbrake's hit area to 44px, mostly above the visible key. */
+  .pedals button:first-child::before {
+    content: "";
+    position: absolute;
+    inset: -13px -1px -5px;
+  }
+
+  .pedals button[data-pressed] {
+    background: #fff4;
+    border-color: white;
+  }
+
+  .pedals button[data-pressed]::after {
+    content: "";
+    position: absolute;
+    bottom: 7px;
+    width: 22px;
+    height: 2px;
+    background: white;
+  }
+
+  .pedals button:first-child[data-pressed]::after {
+    bottom: 3px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .steering:not([data-pressed]) .thumb {
+      transition: transform 130ms ease-out;
+    }
+
+    .pedals button:not([data-pressed]) {
+      transition: background-color 100ms, border-color 100ms;
+    }
+  }
+}

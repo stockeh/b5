@@ -1,0 +1,14 @@
+build/
+assets/
+*.blend
+*.blend[0-9]*
+cars/1998b5a4/references/
+cars/1998b5a4/scripts/
+
+# Private working files and history backups
+*.bundle
+IMG_*.*
+*.heic
+*.HEIC
+*.mov
+*.MOV

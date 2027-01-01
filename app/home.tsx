@@ -1,0 +1,318 @@
+"use client";
+
+import { Play, Settings as Gear, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { compact } from "@/components/flagstaff/assets";
+import { DEFAULT_MINUTES } from "@/components/flagstaff/astronomy";
+import { DEFAULT_DRIVER_FOV, DEFAULT_FOV, MAX_FOV, MIN_FOV } from "@/components/flagstaff/chase";
+import type { DrivingMode } from "@/components/flagstaff/game";
+import { sceneURL } from "@/components/flagstaff/loading";
+import bounds from "../public/flagstaff/relief.json";
+import styles from "./home.module.css";
+
+export type Settings = {
+  mode: DrivingMode;
+  units: "mph" | "km/h";
+  fov: number;
+  driverFov: number;
+  minutes: number;
+  volume: number;
+};
+
+const defaultSettings: Settings = {
+  mode: "realism", units: "mph", fov: DEFAULT_FOV, driverFov: DEFAULT_DRIVER_FOV, minutes: DEFAULT_MINUTES, volume: 25,
+};
+const storageKey = "flagstaff.settings";
+const bindings = [
+  ["Gas", "W", "Hold Gas"],
+  ["Brake / reverse", "S", "Hold Brake"],
+  ["Steer", "A / D", "Slide left or right"],
+  ["Handbrake", "Space", "Hold Handbrake"],
+  ["Headlights", "L", "Automatic"],
+  ["Camera view", "V", "Tap the eye icon"],
+];
+
+function validFov(value: number) {
+  return Number.isInteger(value) && value >= MIN_FOV && value <= MAX_FOV;
+}
+
+export function readSettings(): Settings {
+  if (typeof window === "undefined") return defaultSettings;
+  const mode = window.matchMedia(compact).matches ? "casual" : "realism";
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    // Older saves also stored the previous start time when changing unrelated settings.
+    const minutes = saved?.minutes === 17 * 60 + 47 && !saved.minutesDefault
+      ? DEFAULT_MINUTES : saved?.minutes;
+    // Older saves wrote the 45° default even when only the clock changed.
+    const fov = saved?.fov === 45 && !saved.fovDefault ? DEFAULT_FOV : saved?.fov;
+    // Keep a custom angle from the old shared slider. Merely saving the
+    // volume or time also wrote 60°, so use the new default for those saves.
+    const driverFov = saved?.driverFov ?? (fov !== DEFAULT_FOV ? fov : undefined);
+    return {
+      mode,
+      units: saved?.units === "km/h" ? "km/h" : "mph",
+      fov: validFov(fov) ? fov : DEFAULT_FOV,
+      driverFov: validFov(driverFov) ? driverFov : DEFAULT_DRIVER_FOV,
+      minutes: Number.isInteger(minutes) && minutes >= 0 && minutes < 1440 ? minutes : DEFAULT_MINUTES,
+      volume: Number.isInteger(saved?.volume) && saved.volume >= 0 && saved.volume <= 100
+        ? saved.volume : defaultSettings.volume,
+    };
+  } catch {
+    return { ...defaultSettings, mode };
+  }
+}
+
+export function useSettings() {
+  const [settings, setSettings] = useState(readSettings);
+  function update(next: Settings) {
+    setSettings(next);
+    try {
+      // Driving mode lasts through Home and Play, but resets on page load.
+      const { units, fov, driverFov, minutes, volume } = next;
+      localStorage.setItem(storageKey, JSON.stringify({
+        units, fov, driverFov, fovDefault: DEFAULT_FOV, minutes, minutesDefault: DEFAULT_MINUTES, volume,
+      }));
+    } catch {
+      // Storage may be blocked. Keep changes for this session.
+    }
+  }
+  return [settings, update] as const;
+}
+
+export function SettingsButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      aria-label="Settings"
+      title="Settings"
+      aria-haspopup="dialog"
+      onClick={onClick}
+    >
+      <Gear size={20} aria-hidden />
+    </button>
+  );
+}
+
+export function SettingsDialog({
+  settings,
+  fovKey,
+  onSettings,
+  onClose,
+}: {
+  settings: Settings;
+  fovKey: "fov" | "driverFov";
+  onSettings: (next: Settings) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current!.showModal();
+  }, []);
+
+  function dismiss() {
+    // The browser queues "close" until a later frame. Resume controls now
+    // so a second Escape immediately after dismissal can still go Home.
+    dialog.current!.close();
+    onClose();
+  }
+
+  const { minutes, volume } = settings;
+  const fov = settings[fovKey];
+  const hour = Math.floor(minutes / 60);
+  const time = `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.dialog}
+      aria-labelledby="settings-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) dismiss();
+      }}
+    >
+      <div>
+        <div className={styles.heading}>
+          <h2 id="settings-title">Settings</h2>
+          <button aria-label="Close settings" onClick={dismiss}>
+            <X size={20} aria-hidden />
+          </button>
+        </div>
+        <div className={styles.row} role="group" aria-label="Speed">
+          Speed
+          {(["mph", "km/h"] as const).map((units) => (
+            <button
+              key={units}
+              aria-pressed={units === settings.units}
+              onClick={() => onSettings({ ...settings, units })}
+            >
+              {units}
+            </button>
+          ))}
+        </div>
+        <div className={styles.slider}>
+          <label htmlFor="fov">FOV</label>
+          <input
+            id="fov" type="range" min={MIN_FOV} max={MAX_FOV} value={fov}
+            aria-valuetext={fov + " degrees"}
+            onChange={(event) => onSettings({ ...settings, [fovKey]: event.currentTarget.valueAsNumber })}
+          />
+          <output htmlFor="fov">{fov}°</output>
+        </div>
+        <div className={styles.slider} title="Flagstaff Road · March 13, 2023 · MDT">
+          <label htmlFor="time">Time</label>
+          <input
+            id="time" type="range" min={0} max={1439} value={minutes}
+            aria-valuetext={time + " MDT"}
+            onChange={(event) => onSettings({ ...settings, minutes: event.currentTarget.valueAsNumber })}
+          />
+          <output htmlFor="time">{time}</output>
+        </div>
+        <div className={styles.slider}>
+          <label htmlFor="volume">Volume</label>
+          <input
+            id="volume" type="range" min={0} max={100} value={volume}
+            aria-valuetext={volume ? volume + "%" : "Muted"}
+            onChange={(event) => onSettings({ ...settings, volume: event.currentTarget.valueAsNumber })}
+          />
+          <output htmlFor="volume">{volume ? volume + "%" : "Muted"}</output>
+        </div>
+        <dl className={styles.bindings}>
+          {bindings.map(([action, key, gesture]) => (
+            <div key={action}>
+              <dt>{action}</dt>
+              <dd className={styles.keyboard}>{key}</dd>
+              <dd className={styles.touch}>{gesture}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </dialog>
+  );
+}
+
+export type LoadingPreview = { points: string[] };
+
+export function LoadingScreen({ preview, ready, onFinish }: {
+  preview: LoadingPreview;
+  ready: boolean;
+  onFinish: () => void;
+}) {
+  const { x, z, width, height } = bounds;
+  const [cx, cy] = preview.points[0].split(" ");
+  return (
+    <div
+      className={styles.loading}
+      style={{ "--relief": `url("${sceneURL("/flagstaff/relief.webp")}")` } as React.CSSProperties}
+      role="progressbar"
+      aria-label="Loading scene assets"
+      aria-valuenow={0}
+      aria-hidden={ready}
+      data-scene-loader=""
+      suppressHydrationWarning
+      onAnimationEnd={event => {
+        if (event.target === event.currentTarget) onFinish();
+      }}
+    >
+      <div className={styles.map} aria-hidden>
+        <svg viewBox={`${x} ${z} ${width} ${height}`}>
+          <defs>
+            <marker id="origin" markerWidth="6" markerHeight="6" refX="3" refY="3">
+              <circle cx="3" cy="3" r="1.5" fill="currentColor" stroke="none" />
+            </marker>
+            <marker id="destination" markerWidth="6" markerHeight="6" refX="3" refY="3">
+              <circle cx="3" cy="3" r="1.75" fill="#141414" strokeWidth=".8" />
+            </marker>
+          </defs>
+          <polyline points={preview.points.join(" ")} strokeOpacity=".38"
+            markerStart="url(#origin)" markerEnd="url(#destination)" />
+          <polyline points="" suppressHydrationWarning />
+          <g suppressHydrationWarning transform={`translate(${cx} ${cy})`} fill="currentColor" stroke="none">
+            <circle className={styles.halo} />
+            <circle className={styles.marker} />
+          </g>
+        </svg>
+      </div>
+      <div className={styles.progress}>
+        <span className={styles.detail} data-detail="" suppressHydrationWarning> </span>
+        <span className={styles.amount} data-label="" suppressHydrationWarning>Loading assets</span>
+        <div className={styles.track}>
+          <div data-fill="" suppressHydrationWarning />
+        </div>
+        <span data-value="" suppressHydrationWarning>0%</span>
+      </div>
+    </div>
+  );
+}
+
+export function DrivingKeys({ dismissed }: { dismissed?: boolean }) {
+  const keys = (
+    <div className={styles.keys} aria-hidden={dismissed} role="group" aria-label="Driving controls">
+      <span><kbd title="Gas">W</kbd>Gas</span>
+      <span><kbd title="Left">A</kbd>Left</span>
+      <span><kbd title="Brake">S</kbd>Brake</span>
+      <span><kbd title="Right">D</kbd>Right</span>
+      <span><kbd title="Handbrake">Space</kbd>Handbrake</span>
+    </div>
+  );
+  if (dismissed === undefined) return keys;
+  return <div className={`${styles.home} ${styles.hintsOnly}`}>{keys}</div>;
+}
+
+type HomeProps = {
+  mode: DrivingMode;
+  onMode: (mode: DrivingMode) => void;
+  onPlay: () => void;
+  onShowroom: () => void;
+  onOpenSettings: () => void;
+};
+
+export default function Home({
+  mode,
+  onMode,
+  onPlay,
+  onShowroom,
+  onOpenSettings,
+}: HomeProps) {
+  return (
+    <div className={styles.home}>
+      <nav className={styles.actions} aria-label="Home">
+        <button aria-label="Showroom" title="Showroom" onClick={onShowroom}>
+          <svg
+            width="32" height="20" viewBox="0 0 36 20" aria-hidden
+            fill="none" stroke="currentColor" strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round"
+          >
+            <path d="M5.5 14.5 2 14l.5-6 5-.8 4-3a4 4 0 0 1 2.4-.8h5.6c1.5 0 2.4.3 3.5 1.1l4.5 3.2 5 1.3Q34 9.4 34 11v3l-3.5.5m-5 0h-15" />
+            <path d="M8 7.5h19M17 3.5v4" strokeWidth="1.4" />
+            <circle cx="8" cy="14.5" r="2.5" />
+            <circle cx="28" cy="14.5" r="2.5" />
+          </svg>
+        </button>
+        <SettingsButton onClick={onOpenSettings} />
+      </nav>
+      <div className={styles.modes} role="radiogroup" aria-label="Driving mode">
+        {(["casual", "realism"] as const).map((option) => (
+          <label key={option}>
+            <input
+              type="radio"
+              name="mode"
+              value={option}
+              checked={mode === option}
+              onChange={() => onMode(option)}
+            />
+            <span>{option === "casual" ? "Casual" : "Realism"}</span>
+          </label>
+        ))}
+      </div>
+      <button className={styles.play} onClick={onPlay}>
+        <Play size={16} fill="currentColor" aria-hidden />
+        Play
+      </button>
+      <DrivingKeys />
+    </div>
+  );
+}

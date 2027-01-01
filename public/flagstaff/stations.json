@@ -1,0 +1,752 @@
+[
+  {
+    "s": 120.152,
+    "seconds": 14,
+    "lat": 39.9996546,
+    "lon": -105.2891476,
+    "elevation": 1740.649,
+    "bearing": 260.4,
+    "uncertaintyM": 12,
+    "landmark": "Boulder Mountain Parks entrance behind camera, speed limit and left bend ahead"
+  },
+  {
+    "s": 162.224,
+    "seconds": 20,
+    "lat": 39.9995477,
+    "lon": -105.289617,
+    "elevation": 1743.15,
+    "bearing": 241.2,
+    "uncertaintyM": 7,
+    "landmark": "15 mph right-turn warning on right"
+  },
+  {
+    "s": 254.293,
+    "seconds": 30,
+    "lat": 39.9992113,
+    "lon": -105.2905743,
+    "elevation": 1746.654,
+    "bearing": 290.4,
+    "uncertaintyM": 10,
+    "landmark": "Stone parapet on left at first hard right"
+  },
+  {
+    "s": 352.324,
+    "seconds": 40,
+    "lat": 40.0000197,
+    "lon": -105.2906009,
+    "elevation": 1748.961,
+    "bearing": 18.7,
+    "uncertaintyM": 10,
+    "landmark": "Bike warning against dawn sky"
+  },
+  {
+    "s": 444.676,
+    "seconds": 50,
+    "lat": 40.0008272,
+    "lon": -105.2904448,
+    "elevation": 1756.936,
+    "bearing": 344.9,
+    "uncertaintyM": 15,
+    "landmark": "Utility pole, white house and left bend"
+  },
+  {
+    "s": 663.847,
+    "seconds": 70,
+    "lat": 40.002474,
+    "lon": -105.2917174,
+    "elevation": 1779.628,
+    "bearing": 315.4,
+    "uncertaintyM": 20,
+    "landmark": "Straight cliff cut with snow at its foot"
+  },
+  {
+    "s": 772.172,
+    "seconds": 80,
+    "lat": 40.0032434,
+    "lon": -105.2923953,
+    "elevation": 1787.594,
+    "bearing": 0.7,
+    "uncertaintyM": 20,
+    "landmark": "Cliff on left gives way to a rising right curve"
+  },
+  {
+    "s": 872.535,
+    "seconds": 90,
+    "lat": 40.0041223,
+    "lon": -105.2921793,
+    "elevation": 1795.739,
+    "bearing": 0.0,
+    "uncertaintyM": 15,
+    "landmark": "Left chevrons above the plains"
+  },
+  {
+    "s": 963.011,
+    "seconds": 100,
+    "lat": 40.0045903,
+    "lon": -105.2929118,
+    "elevation": 1805.039,
+    "bearing": 277.4,
+    "uncertaintyM": 15,
+    "landmark": "Reversal to right beyond guardrail"
+  },
+  {
+    "s": 1078.502,
+    "seconds": 117,
+    "lat": 40.0054357,
+    "lon": -105.2930585,
+    "elevation": 1815.704,
+    "bearing": 0.7,
+    "uncertaintyM": 10,
+    "landmark": "Pedestrian crossing at Panorama Point approach"
+  },
+  {
+    "s": 1258.272,
+    "seconds": 137,
+    "lat": 40.0068663,
+    "lon": -105.2936839,
+    "elevation": 1832.362,
+    "bearing": 308.5,
+    "uncertaintyM": 10,
+    "landmark": "First left chevron curving around overlook"
+  },
+  {
+    "s": 1365.769,
+    "seconds": 147,
+    "lat": 40.0065243,
+    "lon": -105.2946553,
+    "elevation": 1842.712,
+    "bearing": 196.4,
+    "uncertaintyM": 18,
+    "landmark": "Fenced knoll, bare rock skyline ahead"
+  },
+  {
+    "s": 1516.083,
+    "seconds": 167,
+    "lat": 40.0051927,
+    "lon": -105.2949175,
+    "elevation": 1852.476,
+    "bearing": 185.7,
+    "uncertaintyM": 14,
+    "landmark": "Cliff to right and short rail to left after sunrise cutaway"
+  },
+  {
+    "s": 1676.378,
+    "seconds": 182,
+    "lat": 40.0039446,
+    "lon": -105.2955633,
+    "elevation": 1862.255,
+    "bearing": 153.5,
+    "uncertaintyM": 10,
+    "landmark": "Pedestrian crossing on snowy bend"
+  },
+  {
+    "s": 1793.593,
+    "seconds": 192,
+    "lat": 40.0034119,
+    "lon": -105.2944127,
+    "elevation": 1869.399,
+    "bearing": 114.5,
+    "uncertaintyM": 12,
+    "landmark": "Guardrail on left wrapping a right turn"
+  },
+  {
+    "s": 2052.073,
+    "seconds": 217,
+    "lat": 40.0012664,
+    "lon": -105.2944237,
+    "elevation": 1885.238,
+    "bearing": 222.7,
+    "uncertaintyM": 10,
+    "landmark": "Lower switchback approach with rail left"
+  },
+  {
+    "s": 2104.278,
+    "seconds": 222,
+    "lat": 40.0010528,
+    "lon": -105.2948852,
+    "elevation": 1889.892,
+    "bearing": 324.1,
+    "uncertaintyM": 12,
+    "landmark": "Inside right hairpin facing sunlit cut"
+  },
+  {
+    "s": 2187.363,
+    "seconds": 232,
+    "lat": 40.001639,
+    "lon": -105.2943958,
+    "elevation": 1893.648,
+    "bearing": 358.3,
+    "uncertaintyM": 10,
+    "landmark": "Left bend at backlit chevrons"
+  },
+  {
+    "s": 2408.714,
+    "seconds": 252,
+    "lat": 40.0026331,
+    "lon": -105.2956579,
+    "elevation": 1904.955,
+    "bearing": 64.6,
+    "uncertaintyM": 14,
+    "landmark": "Split rail fence before granite outcrop"
+  },
+  {
+    "s": 2446.718,
+    "seconds": 257,
+    "lat": 40.0026915,
+    "lon": -105.2952223,
+    "elevation": 1905.433,
+    "bearing": 67.9,
+    "uncertaintyM": 10,
+    "landmark": "Backlit left turn at exposed boulders"
+  },
+  {
+    "s": 2644.053,
+    "seconds": 287,
+    "lat": 40.0020002,
+    "lon": -105.2963401,
+    "elevation": 1916.84,
+    "bearing": 154.8,
+    "uncertaintyM": 17,
+    "landmark": "Trail crossing and snow patch"
+  },
+  {
+    "s": 2755.243,
+    "seconds": 297,
+    "lat": 40.0012035,
+    "lon": -105.2956891,
+    "elevation": 1923.231,
+    "bearing": 222.3,
+    "uncertaintyM": 9,
+    "landmark": "Right hairpin with opposite chevrons"
+  },
+  {
+    "s": 2835.352,
+    "seconds": 307,
+    "lat": 40.0016059,
+    "lon": -105.2962888,
+    "elevation": 1926.985,
+    "bearing": 330.6,
+    "uncertaintyM": 8,
+    "landmark": "Striped end on guardrail at left bend"
+  },
+  {
+    "s": 3122.907,
+    "seconds": 337,
+    "lat": 40.0008326,
+    "lon": -105.2986859,
+    "elevation": 1944.367,
+    "bearing": 187.8,
+    "uncertaintyM": 12,
+    "landmark": "Isolated guardrail below sunlit rock cut"
+  },
+  {
+    "s": 3302.34,
+    "seconds": 357,
+    "lat": 39.9997071,
+    "lon": -105.3000271,
+    "elevation": 1956.769,
+    "bearing": 308.0,
+    "uncertaintyM": 10,
+    "landmark": "Facing granite scarp on tight right"
+  },
+  {
+    "s": 3601.908,
+    "seconds": 387,
+    "lat": 40.0021643,
+    "lon": -105.2993132,
+    "elevation": 1975.027,
+    "bearing": 340.9,
+    "uncertaintyM": 13,
+    "landmark": "Pedestrian sign at next climbing right"
+  },
+  {
+    "s": 3706.197,
+    "seconds": 397,
+    "lat": 40.0029336,
+    "lon": -105.2987404,
+    "elevation": 1982.818,
+    "bearing": 52.1,
+    "uncertaintyM": 10,
+    "landmark": "Striped guardrail before sharp left"
+  },
+  {
+    "s": 3883.494,
+    "seconds": 417,
+    "lat": 40.0023195,
+    "lon": -105.2998636,
+    "elevation": 1992.703,
+    "bearing": 197.0,
+    "uncertaintyM": 18,
+    "landmark": "Snow-filled draw on left bend"
+  },
+  {
+    "s": 3980.736,
+    "seconds": 427,
+    "lat": 40.0014601,
+    "lon": -105.2997937,
+    "elevation": 1999.585,
+    "bearing": 192.9,
+    "uncertaintyM": 20,
+    "landmark": "Long guardrail on left enters right curve"
+  },
+  {
+    "s": 4198.369,
+    "seconds": 447,
+    "lat": 40.0007086,
+    "lon": -105.3018599,
+    "elevation": 2016.038,
+    "bearing": 273.0,
+    "uncertaintyM": 12,
+    "landmark": "Trailhead turnout on right before left bend"
+  },
+  {
+    "s": 4310.421,
+    "seconds": 457,
+    "lat": 40.0001305,
+    "lon": -105.3028615,
+    "elevation": 2019.429,
+    "bearing": 246.2,
+    "uncertaintyM": 22,
+    "landmark": "Rail resumes above valley on left"
+  },
+  {
+    "s": 4550.592,
+    "seconds": 477,
+    "lat": 39.9991284,
+    "lon": -105.3052394,
+    "elevation": 2027.355,
+    "bearing": 238.8,
+    "uncertaintyM": 35,
+    "landmark": "Exposed rock cut and treeless face on right"
+  },
+  {
+    "s": 4808.237,
+    "seconds": 497,
+    "lat": 39.9977433,
+    "lon": -105.3075986,
+    "elevation": 2044.788,
+    "bearing": 261.5,
+    "uncertaintyM": 30,
+    "landmark": "Rail ends, road curves right among pines"
+  },
+  {
+    "s": 4927.874,
+    "seconds": 507,
+    "lat": 39.9972662,
+    "lon": -105.3087625,
+    "elevation": 2057.113,
+    "bearing": 229.4,
+    "uncertaintyM": 12,
+    "landmark": "Flagstaff Summit Road junction just ahead on right"
+  },
+  {
+    "s": 5176.86,
+    "seconds": 527,
+    "lat": 39.996055,
+    "lon": -105.3111929,
+    "elevation": 2078.792,
+    "bearing": 225.3,
+    "uncertaintyM": 22,
+    "landmark": "Left bend toward snow-lined drainage"
+  },
+  {
+    "s": 5281.329,
+    "seconds": 537,
+    "lat": 39.9953929,
+    "lon": -105.3110969,
+    "elevation": 2088.527,
+    "bearing": 106.2,
+    "uncertaintyM": 20,
+    "landmark": "Looking into sunrise through trees on reverse bend"
+  },
+  {
+    "s": 5389.869,
+    "seconds": 547,
+    "lat": 39.9947592,
+    "lon": -105.3102629,
+    "elevation": 2099.213,
+    "bearing": 164.8,
+    "uncertaintyM": 17,
+    "landmark": "Right turn warning on snowy shoulder"
+  },
+  {
+    "s": 5492.449,
+    "seconds": 557,
+    "lat": 39.9938803,
+    "lon": -105.3099576,
+    "elevation": 2110.127,
+    "bearing": 192.5,
+    "uncertaintyM": 17,
+    "landmark": "Right turn back into sunlight"
+  },
+  {
+    "s": 5705.702,
+    "seconds": 577,
+    "lat": 39.9927914,
+    "lon": -105.3119457,
+    "elevation": 2133.116,
+    "bearing": 245.3,
+    "uncertaintyM": 35,
+    "landmark": "Reflector on right at shallow rocky curve"
+  },
+  {
+    "s": 5939.933,
+    "seconds": 597,
+    "lat": 39.9922243,
+    "lon": -105.314556,
+    "elevation": 2157.116,
+    "bearing": 249.1,
+    "uncertaintyM": 30,
+    "landmark": "Curve toward snowy hollow and switchback"
+  },
+  {
+    "s": 6016.389,
+    "seconds": 607,
+    "lat": 39.9917717,
+    "lon": -105.3151553,
+    "elevation": 2165.456,
+    "bearing": 196.8,
+    "uncertaintyM": 22,
+    "landmark": "Snow beyond rail on left, rock on right"
+  },
+  {
+    "s": 6105.37,
+    "seconds": 617,
+    "lat": 39.9911426,
+    "lon": -105.3157619,
+    "elevation": 2178.655,
+    "bearing": 238.1,
+    "uncertaintyM": 17,
+    "landmark": "Tight right turn at snow-backed chevrons"
+  },
+  {
+    "s": 6193.003,
+    "seconds": 627,
+    "lat": 39.9917245,
+    "lon": -105.3160836,
+    "elevation": 2189.187,
+    "bearing": 325.6,
+    "uncertaintyM": 9,
+    "landmark": "Concrete barriers with yellow reflectors on left turn"
+  },
+  {
+    "s": 6273.873,
+    "seconds": 637,
+    "lat": 39.9915897,
+    "lon": -105.316879,
+    "elevation": 2201.037,
+    "bearing": 239.0,
+    "uncertaintyM": 30,
+    "landmark": "Steep straight climb between tall pines"
+  },
+  {
+    "s": 6453.816,
+    "seconds": 657,
+    "lat": 39.9908542,
+    "lon": -105.3187275,
+    "elevation": 2227.421,
+    "bearing": 259.7,
+    "uncertaintyM": 14,
+    "landmark": "Left curve warning on crest"
+  },
+  {
+    "s": 6662.158,
+    "seconds": 677,
+    "lat": 39.9896505,
+    "lon": -105.3197739,
+    "elevation": 2250.962,
+    "bearing": 203.2,
+    "uncertaintyM": 30,
+    "landmark": "Short right curve amid snow patches"
+  },
+  {
+    "s": 6887.728,
+    "seconds": 697,
+    "lat": 39.987693,
+    "lon": -105.3200182,
+    "elevation": 2266.776,
+    "bearing": 168.6,
+    "uncertaintyM": 30,
+    "landmark": "Winter tire tracks and scattered mailboxes"
+  },
+  {
+    "s": 7004.131,
+    "seconds": 707,
+    "lat": 39.9866568,
+    "lon": -105.31987,
+    "elevation": 2276.408,
+    "bearing": 182.8,
+    "uncertaintyM": 26,
+    "landmark": "Right curve at snowy clearing"
+  },
+  {
+    "s": 7230.082,
+    "seconds": 727,
+    "lat": 39.9853226,
+    "lon": -105.3217443,
+    "elevation": 2297.024,
+    "bearing": 218.4,
+    "uncertaintyM": 12,
+    "landmark": "Switchback warning next to rail"
+  },
+  {
+    "s": 7311.644,
+    "seconds": 737,
+    "lat": 39.9847002,
+    "lon": -105.322212,
+    "elevation": 2306.61,
+    "bearing": 161.2,
+    "uncertaintyM": 10,
+    "landmark": "Snow-filled drainage at bottom switchback"
+  },
+  {
+    "s": 7356.799,
+    "seconds": 747,
+    "lat": 39.9848428,
+    "lon": -105.3218289,
+    "elevation": 2310.422,
+    "bearing": 36.1,
+    "uncertaintyM": 14,
+    "landmark": "Pedestrian sign before concrete turn"
+  },
+  {
+    "s": 7404.046,
+    "seconds": 757,
+    "lat": 39.9849868,
+    "lon": -105.3214033,
+    "elevation": 2315.296,
+    "bearing": 155.1,
+    "uncertaintyM": 12,
+    "landmark": "Reflectors on concrete at upper switchback"
+  },
+  {
+    "s": 7718.781,
+    "seconds": 787,
+    "lat": 39.9831394,
+    "lon": -105.3239119,
+    "elevation": 2346.997,
+    "bearing": 236.0,
+    "uncertaintyM": 25,
+    "landmark": "Crest into short descent before Bison Drive"
+  },
+  {
+    "s": 7918.024,
+    "seconds": 807,
+    "lat": 39.9820156,
+    "lon": -105.3257197,
+    "elevation": 2339.061,
+    "bearing": 240.1,
+    "uncertaintyM": 22,
+    "landmark": "Overhead lines, intersection and speed signs"
+  },
+  {
+    "s": 8170.406,
+    "seconds": 827,
+    "lat": 39.9809722,
+    "lon": -105.32834,
+    "elevation": 2342.426,
+    "bearing": 244.1,
+    "uncertaintyM": 40,
+    "landmark": "Long straight with frost on aspens"
+  },
+  {
+    "s": 8397.918,
+    "seconds": 847,
+    "lat": 39.980205,
+    "lon": -105.3307863,
+    "elevation": 2357.519,
+    "bearing": 263.1,
+    "uncertaintyM": 26,
+    "landmark": "Mailboxes and upcoming left bend"
+  },
+  {
+    "s": 8530.014,
+    "seconds": 857,
+    "lat": 39.9800856,
+    "lon": -105.332323,
+    "elevation": 2356.322,
+    "bearing": 251.8,
+    "uncertaintyM": 17,
+    "landmark": "Power lines follow left turn"
+  },
+  {
+    "s": 8748.095,
+    "seconds": 877,
+    "lat": 39.9784762,
+    "lon": -105.3336827,
+    "elevation": 2355.093,
+    "bearing": 201.6,
+    "uncertaintyM": 28,
+    "landmark": "Deeply shaded straight with cars on right"
+  },
+  {
+    "s": 8986.245,
+    "seconds": 897,
+    "lat": 39.9764706,
+    "lon": -105.3346605,
+    "elevation": 2363.051,
+    "bearing": 197.9,
+    "uncertaintyM": 22,
+    "landmark": "Right turn and ranch fence"
+  },
+  {
+    "s": 9111.792,
+    "seconds": 907,
+    "lat": 39.9757084,
+    "lon": -105.3356255,
+    "elevation": 2374.309,
+    "bearing": 243.9,
+    "uncertaintyM": 22,
+    "landmark": "Long split rail fence through reversal"
+  },
+  {
+    "s": 9318.176,
+    "seconds": 927,
+    "lat": 39.9739836,
+    "lon": -105.3358745,
+    "elevation": 2386.249,
+    "bearing": 178.3,
+    "uncertaintyM": 12,
+    "landmark": "20 mph sign near high point"
+  },
+  {
+    "s": 9426.296,
+    "seconds": 937,
+    "lat": 39.973026,
+    "lon": -105.3360447,
+    "elevation": 2390.38,
+    "bearing": 195.4,
+    "uncertaintyM": 19,
+    "landmark": "No parking sign at start of descent"
+  },
+  {
+    "s": 9758.553,
+    "seconds": 967,
+    "lat": 39.9703914,
+    "lon": -105.3372929,
+    "elevation": 2362.753,
+    "bearing": 182.2,
+    "uncertaintyM": 12,
+    "landmark": "Winding road warning above valley"
+  },
+  {
+    "s": 9986.53,
+    "seconds": 987,
+    "lat": 39.9694684,
+    "lon": -105.3390428,
+    "elevation": 2341.781,
+    "bearing": 268.1,
+    "uncertaintyM": 12,
+    "landmark": "Steep left at outer bank"
+  },
+  {
+    "s": 10153.548,
+    "seconds": 1007,
+    "lat": 39.9683568,
+    "lon": -105.338167,
+    "elevation": 2323.644,
+    "bearing": 118.6,
+    "uncertaintyM": 23,
+    "landmark": "Mailbox beside wooden rails before sharp right"
+  },
+  {
+    "s": 10350.412,
+    "seconds": 1027,
+    "lat": 39.966957,
+    "lon": -105.3378502,
+    "elevation": 2305.447,
+    "bearing": 127.7,
+    "uncertaintyM": 28,
+    "landmark": "Stone wall ends by power pole"
+  },
+  {
+    "s": 10518.626,
+    "seconds": 1047,
+    "lat": 39.96566,
+    "lon": -105.3382618,
+    "elevation": 2285.6,
+    "bearing": 220.7,
+    "uncertaintyM": 21,
+    "landmark": "Left bend at rocky outcrop"
+  },
+  {
+    "s": 10611.966,
+    "seconds": 1057,
+    "lat": 39.9649019,
+    "lon": -105.3379904,
+    "elevation": 2277.644,
+    "bearing": 159.2,
+    "uncertaintyM": 16,
+    "landmark": "Speed signs at meadow"
+  },
+  {
+    "s": 10999.337,
+    "seconds": 1087,
+    "lat": 39.9615142,
+    "lon": -105.3387333,
+    "elevation": 2263.537,
+    "bearing": 197.2,
+    "uncertaintyM": 25,
+    "landmark": "Left bend leaving pines"
+  },
+  {
+    "s": 11260.82,
+    "seconds": 1107,
+    "lat": 39.9593256,
+    "lon": -105.3379328,
+    "elevation": 2247.997,
+    "bearing": 179.6,
+    "uncertaintyM": 35,
+    "landmark": "Fenced pasture and no parking signs"
+  },
+  {
+    "s": 11427.241,
+    "seconds": 1122,
+    "lat": 39.9578333,
+    "lon": -105.3379874,
+    "elevation": 2236.393,
+    "bearing": 169.3,
+    "uncertaintyM": 10,
+    "landmark": "Left chevron and right warning on consecutive bends"
+  },
+  {
+    "s": 11637.957,
+    "seconds": 1137,
+    "lat": 39.9562223,
+    "lon": -105.3368484,
+    "elevation": 2219.116,
+    "bearing": 166.3,
+    "uncertaintyM": 23,
+    "landmark": "Right bend overlooking meadow near Pika Road"
+  },
+  {
+    "s": 11769.467,
+    "seconds": 1147,
+    "lat": 39.9551168,
+    "lon": -105.3372216,
+    "elevation": 2207.515,
+    "bearing": 208.6,
+    "uncertaintyM": 22,
+    "landmark": "Straight downhill next to power lines"
+  },
+  {
+    "s": 11885.954,
+    "seconds": 1158,
+    "lat": 39.9541776,
+    "lon": -105.3377556,
+    "elevation": 2196.838,
+    "bearing": 176.7,
+    "uncertaintyM": 14,
+    "landmark": "Main road bends right at trailhead entrance"
+  },
+  {
+    "s": 11923.113,
+    "seconds": 1163,
+    "lat": 39.9538487,
+    "lon": -105.3377603,
+    "elevation": 2193.383,
+    "bearing": 154.2,
+    "uncertaintyM": 16,
+    "landmark": "Gravel turnoff and brown Walker Ranch sign"
+  }
+]

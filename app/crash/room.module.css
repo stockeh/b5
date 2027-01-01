@@ -1,0 +1,210 @@
+.room {
+  --pad: clamp(16px, 3.3vw, 60px);
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
+  position: fixed;
+  inset: 0;
+  background: #16191e;
+  color: #fafbfc;
+  font: 550 14px/1.3 var(--font-red-hat-text), sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.room canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.room canvas:active {
+  cursor: grabbing;
+}
+
+.room p {
+  position: absolute;
+  top: 50%;
+  inset-inline: var(--pad);
+  text-align: center;
+}
+
+.room header,
+.controls,
+.speed,
+.result {
+  display: flex;
+  align-items: center;
+}
+
+.room header {
+  position: absolute;
+  top: max(4.5dvh, env(safe-area-inset-top), 12px);
+  left: var(--left);
+  right: var(--right);
+  gap: 14px;
+  pointer-events: none;
+  text-shadow: 0 1px 8px #000a;
+}
+
+.room h1 {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.result {
+  margin-left: auto;
+  gap: clamp(12px, 2.6vw, 44px);
+  font-size: 13px;
+  color: #d4d7db;
+}
+
+.result strong {
+  margin-left: 6px;
+  color: white;
+  font: 550 15px var(--font-red-hat-mono), monospace;
+}
+
+.room header button,
+.controls {
+  padding: 5px;
+  border-radius: 40px;
+  border: 1px solid #ffffff30;
+  background: #111317ed;
+  box-shadow: 0 4px 18px #0002;
+}
+
+.controls {
+  width: fit-content;
+  position: absolute;
+  bottom: max(5dvh, env(safe-area-inset-bottom), 12px);
+  margin-inline: auto;
+  left: var(--left);
+  right: var(--right);
+}
+
+.room header button,
+.controls button,
+.controls select {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  border-radius: 40px;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.room svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+.scenarios {
+  position: relative;
+}
+
+.scenarios select {
+  appearance: none;
+  padding: 0 36px 0 16px;
+  color-scheme: dark;
+}
+
+.scenarios svg {
+  position: absolute;
+  top: calc(50% - 9px);
+  right: 10px;
+  pointer-events: none;
+}
+
+.speed {
+  gap: 10px;
+  margin: 0 12px;
+  padding: 0 18px;
+  background: linear-gradient(#fff3, #fff3) left center / 1px 20px no-repeat,
+              linear-gradient(#fff3, #fff3) right center / 1px 20px no-repeat;
+}
+
+.speed input {
+  min-width: 0;
+  height: 40px;
+  width: clamp(110px, 13vw, 240px);
+  cursor: pointer;
+  touch-action: none;
+  accent-color: #fff;
+}
+
+.speed output {
+  text-align: right;
+  min-width: 68px;
+  white-space: nowrap;
+}
+
+.controls .rate {
+  min-width: 58px;
+}
+
+.controls .run {
+  min-width: 112px;
+  margin-left: 6px;
+  background: #f7f8fa;
+  color: #15171b;
+  font-weight: 650;
+}
+
+.run svg {
+  width: 15px;
+}
+
+.room :focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .controls select:hover,
+  .controls button:hover,
+  .room header button:hover {
+    background: #34373be8;
+  }
+
+  .controls .run:hover {
+    background: #dbe0e4;
+  }
+}
+
+@media (max-width: 880px), (max-height: 500px) {
+  .room { --pad: 12px; font-size: 13px; }
+  .room h1 { font-size: 17px; }
+  .room header { gap: 9px; }
+  .controls .run { min-width: 96px; }
+  .speed { margin: 0 4px; padding: 0 12px; }
+  .scenarios select { padding-left: 10px; }
+}
+
+@media (max-width: 700px) {
+  .controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 60px 46px;
+    width: min(410px, 100vw - var(--left) - var(--right));
+    border-radius: 23px;
+  }
+  .scenarios select { width: 100%; }
+  .speed { grid-area: 2 / 1; padding: 0 4px; background: none; gap: 6px; }
+  .speed input { width: 100%; }
+  .controls .run { grid-area: 2 / 2 / 3 / 4; }
+  .result { font-size: 11px; }
+  .result strong { display: block; margin: 2px 0 0; font-size: 13px; }
+}
+
+@media (max-height: 500px) {
+  .room header { top: max(8px, env(safe-area-inset-top)); }
+  .controls { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .room header button, .controls button, .controls select, .speed input { height: 36px; min-width: 36px; }
+  .speed input { min-width: 0; }
+}

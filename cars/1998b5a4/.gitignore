@@ -1,0 +1,10 @@
+references/
+build/
+*.blend*
+.next/
+node_modules/
+next-env.d.ts
+*.tsbuildinfo
+__pycache__/
+.venv/
+.DS_Store
