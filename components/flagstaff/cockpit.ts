@@ -178,6 +178,6 @@ export function cockpit(model: THREE.Group) {
     speed.quaternion.setFromAxisAngle(dial, -THREE.MathUtils.degToRad(
       mph < 20 ? mph * 1.25 : 25 + (mph - 20) * 1.57,
     ));
-    tach.quaternion.setFromAxisAngle(dial, -THREE.MathUtils.degToRad(Math.min(rpm, 8000) * .033));
+    tach.quaternion.setFromAxisAngle(dial, -THREE.MathUtils.degToRad(Math.min(rpm, powertrain.gaugeMax) * .033));
   };
 }

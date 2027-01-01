@@ -31,7 +31,7 @@ export async function openTestViewer(page) {
       return frame;
     }`;
     else {
-      assert.match(file, /^(?:b5\/|bush\/|glass\/)?[\w-]+$/);
+      assert.match(file, /^(?:b5\/|bush\/|glass\/|shifting\/)?[\w-]+$/);
       const name = file === "lighting-source" ? "lighting" : file;
       const directory = file.startsWith("b5/") ? "cars/1998b5a4/app/" : "components/flagstaff/";
       const source = readFileSync(directory + name + ".ts", "utf8").replace(

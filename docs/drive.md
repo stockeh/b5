@@ -18,9 +18,10 @@ Each page load starts in **[Casual](../scripts/flagstaff/casual.md)** on mobile 
 
 | Control | Action |
 | --- | --- |
-| W | Gas. In reverse, brake and hold to return to first gear. |
+| W | Gas, in every gear with manual shifting. With automatic shifting, brake in reverse and hold to return to first gear. |
 | A / D | Steer left / right |
-| S | Brake. Hold below 2 mph for 0.2 seconds in Realism or 0.55 seconds in Casual to engage reverse. |
+| S | Brake. With automatic shifting, hold below 2 mph for 0.2 seconds in Realism or 0.55 seconds in Casual to engage reverse. |
+| < / > | Downshift / upshift in Realism. Downshift from first below 5 mph for reverse. |
 | Space | Rear handbrake |
 | RESET or R | Return to the right lane 25 m before the incident at a quarter of your original speed. A hard impact enables RESET immediately and resetting repairs the car. With all four tires off the road, it appears after 1 second or as soon as the car’s center reaches 3 m beyond the edge. |
 | L | Toggle headlights and running lights. Return Home to restore automatic timing. |
@@ -40,7 +41,7 @@ The mounted cameras follow the body over bumps and through pitch and roll. In th
 
 The rear-view and side mirrors show the road behind you in real time. Drag to look toward either door and see the view shift with your head. Each side mirror uses its own angle and curvature. Only mirrors in view render a reflection.
 
-On Home, the camera pans around a separate car driving from your current course position. The preview stays still if your device requests reduced motion. Play resumes your own car where you left it. The car waits for the first driving input after placement. Once moving, it can roll backward on a grade. The gearbox shifts automatically.
+On Home, the camera pans around a separate car driving from your current course position. The preview stays still if your device requests reduced motion. Play resumes your own car where you left it. The car waits for the first driving input after placement. Once moving, it can roll backward on a grade. Realism shifts manually on a keyboard unless **Shifting** in Settings is set to Auto. Casual, touch devices and `?shift=0` shift automatically. If you hold the engine near redline without ever having shifted, the shift keys appear once for five seconds.
 
 Use a WebGL 2 browser. The gear icon on Home and in the drive opens the same settings. Adjust units, field of view, local time and volume with the scene visible. Driving pauses while the menu is open. Press Esc to close settings, then Esc again to return Home.
 

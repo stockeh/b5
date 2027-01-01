@@ -186,6 +186,11 @@ export function createEngineAudio(
     const boost = unit(state.boost / (1.45 * (1 + powertrain.boostCompensation)));
     const drive = unit(clutchTorque / 550) * throttle;
     const coast = unit(-clutchTorque / 70) * (1 - throttle);
+    // Driven by hand, the engine strains past redline and the limiter's
+    // fuel cut chops the exhaust.
+    const strain = state.manual ? unit((rpm - powertrain.redline) / 800) : 0;
+    const chop = state.manual && state.limiter && state.accelerator > .5 && !throttle ? .72 : 1;
+    const edge = state.manual && state.limiter ? .008 : .025;
 
     // Interpolate neighboring takes in crank speed. The shared firing
     // component adds coherently, so only compensate the uncorrelated detail.
@@ -199,12 +204,12 @@ export function createEngineAudio(
       const weight = other ? unit((rpm - other.reference) / (layer.reference - other.reference)) : 1;
       const blend = weight * (1 + 0.34 * (1 - weight));
       layer.source.playbackRate.setTargetAtTime(rpm * layer.rate, now, 0.025);
-      layer.gain.setTargetAtTime(level * blend, now, 0.025);
+      layer.gain.setTargetAtTime((level + .08 * strain) * chop * blend, now, edge);
     }
-    pipes.frequency.setTargetAtTime(1700 - 650 * rev - 320 * coast + 3500 * throttle + 1800 * drive, now, .03);
+    pipes.frequency.setTargetAtTime(1700 - 650 * rev - 320 * coast + 3500 * throttle + 1800 * drive + 1600 * strain, now, .03);
     left.source.playbackRate.setTargetAtTime(rpm * left.rate, now, .025);
     right.source.playbackRate.setTargetAtTime(rpm * right.rate, now, .025);
-    pressure.gain.setTargetAtTime(.49 * load + .125 * aboveIdle * coast, now, .018);
+    pressure.gain.setTargetAtTime(.49 * load + .125 * aboveIdle * coast + .16 * strain, now, .018);
     flow.gain.setTargetAtTime(load * (.23 + .79 * rev ** 2), now, .038);
     // Each bank fires at half the combined rate. Let that lower note
     // stand out during engine braking.
@@ -231,7 +236,7 @@ export function createEngineAudio(
     const shaft = omega * powertrain.finalDrive / (2 * Math.PI);
     const hz = Math.abs(shaft) * teeth[Math.max(0, gear)];
     mesh.frequency.setTargetAtTime(Math.max(80, Math.min(4400, hz)), now, 0.043);
-    const meshLevel = gear < 0 ? .22 + .11 * drive : .025 + .05 * drive + .06 * coast;
+    const meshLevel = gear < 0 ? .22 + .11 * drive : .025 + .05 * drive + .06 * coast + .08 * strain;
     mesh.gain.setTargetAtTime(unit(hz / 350) * shiftProgress * meshLevel, now, .035);
 
     // A quiet gate click as the selector seats, then a lower shudder only

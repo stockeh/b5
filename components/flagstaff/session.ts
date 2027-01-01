@@ -142,11 +142,12 @@ export function session(world: World, startMinutes = 0, history: number | Return
     while (accumulator >= stepSeconds) {
       // S / stick down brakes in forward gears. In R, W / stick up brakes.
       // A short hold below 2 mph lets the driver tap the brake to a stop.
+      // In manual, W is always the accelerator and S always the brake.
       const { gear, vx, vz } = vehicle.state;
-      let reverse = gear < 0;
+      let reverse = gear < 0 && !current.manual;
       const opposite = reverse ? controls.throttle : controls.brake;
       const same = reverse ? controls.brake : controls.throttle;
-      if (opposite && !same && !controls.handbrake && Math.hypot(vx, vz) < shiftSpeed) {
+      if (!current.manual && opposite && !same && !controls.handbrake && Math.hypot(vx, vz) < shiftSpeed) {
         oppositeHeld += stepSeconds;
         // Leave time to lift after a hard stop before backing up in Casual.
         const hold = mode === "casual" && !reverse ? 0.55 : 0.2;
@@ -184,6 +185,19 @@ export function session(world: World, startMinutes = 0, history: number | Return
     trip,
     place,
     advance,
+    setManual(on: boolean) {
+      if (on === !!current.manual) return;
+      vehicle.setManual(on);
+      oppositeHeld = 0;
+      if (hasPair) interpolate();
+    },
+    shift(step: 1 | -1) {
+      if (!vehicle.shift(step)) return false;
+      // Let the lever travel even before the car has moved off.
+      parked = false;
+      if (hasPair) interpolate();
+      return true;
+    },
     get canReset() { return recovery?.graceSteps === 0; },
     reset() {
       if (recovery?.graceSteps !== 0) return false;

@@ -10,6 +10,11 @@ import { automaticHeadlights } from "@/components/flagstaff/headlamps";
 import { meters } from "@/components/flagstaff/course";
 import { compact } from "@/components/flagstaff/assets";
 import { AssetError, GraphicsError, watchStartup, type SceneProgress } from "@/components/flagstaff/loading";
+import { mountShiftHud } from "@/components/flagstaff/shifting/hud";
+import { shiftReminder } from "@/components/flagstaff/shifting/reminder";
+import {
+  getShiftState, manualFor, publishShiftState, rejectShift, shiftKey, shiftingEnabled,
+} from "@/components/flagstaff/shifting/state";
 import { createViewer, type DriveRecovery } from "@/components/flagstaff/viewer";
 import Home, {
   DrivingKeys, LoadingScreen, SettingsButton, SettingsDialog, useSettings, type LoadingPreview, type Settings,
@@ -78,11 +83,13 @@ function Game({
   onHome: () => void;
 }) {
   const [hasDriven, setHasDriven] = useState(false);
+  const [remind, setRemind] = useState(false);
   const lightOverride = useRef<boolean | undefined>(undefined);
   const map = useRef<HTMLCanvasElement>(null);
   const speed = useRef<HTMLSpanElement>(null);
   const gear = useRef<HTMLSpanElement>(null);
   const timing = useRef<HTMLSpanElement>(null);
+  const hudSlot = useRef<HTMLDivElement>(null);
   const slider = useRef<HTMLInputElement>(null);
   const percentage = useRef<HTMLOutputElement>(null);
   const pad = useRef<HTMLDivElement>(null);
@@ -90,6 +97,18 @@ function Game({
   const readSettings = useEffectEvent(() => settings);
   const readView = useEffectEvent(() => cameraView);
   const cycleCamera = useEffectEvent(onCamera);
+
+  const [hud] = useState(shiftingEnabled);
+  // Mounted apart from the game loop so pausing doesn't rebuild it.
+  useEffect(() => {
+    if (!hud) return;
+    publishShiftState(viewer.drive.state);
+    const mounted = mountShiftHud(hudSlot.current!, getShiftState, () => readSettings().units);
+    return () => {
+      mounted.dispose();
+      shiftReminder.hide();
+    };
+  }, [viewer, hud]);
 
   useEffect(() => {
     const { drive } = viewer;
@@ -105,15 +124,19 @@ function Game({
     const touch: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     const padInput = pad.current && bindTouchControls(pad.current, touch, applyInputs);
     let previousPosition = "";
+    drive.setManual(manualFor(readSettings().mode, readSettings().transmission));
+    publishShiftState(drive.state);
 
     function instruments(units: Settings["units"]) {
       const { state, percent } = drive;
       const velocity = Math.hypot(state.vx, state.vz);
       const number = Math.round(velocity * (units === "mph" ? 2.236936 : 3.6));
       const label = state.gear < 0 ? "R" : state.gear === 0 ? "N" : String(state.gear);
-      if (speed.current!.textContent !== String(number)) speed.current!.textContent = String(number);
-      if (gear.current!.textContent !== label) gear.current!.textContent = label;
-      padInput?.setReverse(state.gear < 0);
+      if (speed.current && speed.current.textContent !== String(number)) speed.current.textContent = String(number);
+      if (gear.current && gear.current.textContent !== label) gear.current.textContent = label;
+      publishShiftState(state);
+      canvas.dataset.rpm = String(Math.round(state.rpm));
+      padInput?.setReverse(state.gear < 0 && !state.manual);
       if (reset && reset.hidden === drive.canReset) reset.hidden = !drive.canReset;
       const position = percent.toFixed(2);
       if (position !== previousPosition) {
@@ -149,6 +172,8 @@ function Game({
       if (drive.trip.tick(elapsed)) dirty = true;
       const dt = Math.min(0.12, elapsed / 1000);
       if (drive.advance(controls, dt, readSettings().mode)) dirty = true;
+      const reminded = shiftReminder.visible;
+      if (shiftReminder.update(getShiftState(), dt) !== reminded) setRemind(!reminded);
     }
     let previousDraw = 0;
     let resized = false;
@@ -237,6 +262,20 @@ function Game({
         cycleCamera();
         return;
       }
+      const shift = drive.state.manual ? shiftKey(event.code) : 0;
+      if (shift) {
+        event.preventDefault();
+        if (!down || event.repeat) return;
+        const now = performance.now();
+        simulate(now);
+        shiftReminder.shifted();
+        setRemind(false);
+        if (drive.shift(shift)) {
+          dirty = true;
+          publishShiftState(drive.state);
+        } else rejectShift(now);
+        return;
+      }
       if (!drivingKeys.has(event.code)) return;
       event.preventDefault();
       if (event.repeat) return;
@@ -297,10 +336,12 @@ function Game({
     <>
       <div className={styles.instruments}>
         <canvas aria-label="Minimap" ref={map} width={360} height={360} />
-        <div className={styles.readout}>
-          <span aria-label="Speed"><span ref={speed} /><small>{settings.units}</small></span>
-          <span aria-label="Gear" className={styles.gear} ref={gear} />
-        </div>
+        {hud ? <div ref={hudSlot} /> : (
+          <div className={styles.readout}>
+            <span aria-label="Speed"><span ref={speed} /><small>{settings.units}</small></span>
+            <span aria-label="Gear" className={styles.gear} ref={gear} />
+          </div>
+        )}
         <span ref={timing} className={styles.timing} aria-hidden="true" />
       </div>
       {!paused && <TouchControls ref={pad} />}
@@ -323,7 +364,7 @@ function Game({
         <input ref={slider} aria-label="Course position" type="range" min={0} max={100} step={0.01} />
         <output aria-label="Course percentage" ref={percentage} />
       </footer>
-      <DrivingKeys dismissed={hasDriven} />
+      <DrivingKeys dismissed={hasDriven} remind={remind} manual={manualFor(settings.mode, settings.transmission)} />
     </>
   );
 }
@@ -588,6 +629,7 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
         <>
           <Home
             mode={settings.mode}
+            manual={manualFor(settings.mode, settings.transmission)}
             onMode={(mode) => setSettings({ ...settings, mode })}
             onPlay={() => {
               viewer.drive.trip.beginRun();

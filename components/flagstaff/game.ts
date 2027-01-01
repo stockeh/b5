@@ -66,6 +66,8 @@ export interface VehicleState {
   rpm: number;
   boost: number;
   braking: boolean;
+  manual?: boolean; // The driver selects gears.
+  limiter?: boolean; // On the rev limiter or over-revving.
 }
 
 export interface Vehicle {
@@ -73,6 +75,8 @@ export interface Vehicle {
   readonly roadWheels: number;
   reset(x: number, z: number, yaw: number, speed?: number): void;
   step(input: Controls, dt: number, reverse?: boolean, mode?: DrivingMode): void;
+  setManual(on: boolean): void;
+  shift(step: 1 | -1): boolean; // False when the gearbox refuses.
 }
 
 export const stepSeconds = 1 / 240;

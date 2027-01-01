@@ -29,8 +29,8 @@ async function capture(page, name) {
 }
 async function checkKeys(page) {
   const keys = page.locator("main kbd:visible");
-  assert.deepEqual(await keys.allInnerTexts(), ["W", "A", "S", "D", "Space"]);
-  assert.equal(await keys.last().getAttribute("title"), "Handbrake");
+  assert.deepEqual(await keys.allInnerTexts(), ["W", "A", "S", "D", "Space", "<", ">"]);
+  assert.equal(await keys.nth(4).getAttribute("title"), "Handbrake");
 }
 async function waitForCamera(page, pose) {
   await page.waitForFunction((pose) => {
@@ -125,6 +125,10 @@ async function checkCameras(page, mobile) {
   const width = (await map.boundingBox()).width;
   const box = await gear.boundingBox();
   assert.ok(Math.abs(box.width - box.height) < .1, "Gear stays square");
+  const mapBox = await map.boundingBox();
+  const speedBox = await page.getByLabel("Speed", { exact: true }).boundingBox();
+  assert.ok(box.y > mapBox.y + mapBox.height && box.x + box.width <= speedBox.x,
+    "Gear sits left of the speed under the minimap");
   await camera("hood");
   await capture(page, label + "-hood");
   const hood = await pan(false);
@@ -303,6 +307,13 @@ async function checkModes(page, mobile) {
   const play = page.getByRole("button", { name: "Play", exact: true });
   const slider = page.getByRole("slider", { name: "Course position" });
   const distances = [], turns = [];
+  if (!mobile) {
+    // Compare handling with the same gearbox in both modes.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Auto", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
   for (const mode of ["Realism", "Casual"]) {
     const radio = page.getByRole("radio", { name: mode });
     if (mobile) await activate(radio);
@@ -414,9 +425,20 @@ try {
     await snap("home-settings-night");
     await page.keyboard.press("Escape");
   }
+  const middle = async target => {
+    const box = await target.boundingBox();
+    return box.y + box.height / 2;
+  };
+  const lastKey = page.locator('kbd[title="Handbrake"]');
+  await lastKey.evaluate(key => Promise.all(key.closest('[role="group"]').parentElement
+    .getAnimations({ subtree: true }).map(a => a.finished)));
+  const homeRow = [await middle(lastKey), await middle(button("Settings"))];
   await button("Play").click();
   await range.waitFor();
   await canvas.waitFor();
+  const toolbarRow = await middle(button("Home"));
+  for (const y of [...homeRow, await middle(lastKey)])
+    assert.ok(Math.abs(y - toolbarRow) < 1, "Menu controls share a row with the driving toolbar");
   assert.ok(await page.locator('canvas[aria-label="Minimap"]').isVisible());
   assert.ok(await page.getByLabel("Gear", { exact: true }).isVisible());
   assert.equal(await page.locator("main button:visible").count(), 3);
@@ -506,6 +528,8 @@ try {
     await waitForControls(page, { throttle: 1, handbrake: 0 });
     await page.keyboard.up("Shift");
     await page.locator("main kbd").first().waitFor({ state: "hidden" });
+    await waitForSpeed(13, 30);
+    await page.keyboard.press(".");
     await page.waitForFunction(() => Number(document.querySelector("canvas[data-speed]").dataset.gear) === 2);
     await page.keyboard.up("w");
     const moving = await telemetry();
@@ -520,12 +544,18 @@ try {
     await snap("braked");
     await seek(94.25);
     const parked = await telemetry();
-    await page.keyboard.down("s");
+    await page.keyboard.press(",");
+    await page.waitForFunction(() => document.querySelector("canvas[data-speed]").dataset.gear === "R");
+    await page.keyboard.down("w");
     await waitForSpeed(2, 8);
     assert.equal(await page.getByLabel("Gear", { exact: true }).innerText(), "R");
     assert.ok((await telemetry()).position < parked.position);
     await snap("reverse");
+    await page.keyboard.up("w");
+    await page.keyboard.down("s");
+    await waitForSpeed(0, 0.5);
     await page.keyboard.up("s");
+    await page.keyboard.press(".");
     await page.keyboard.down("w");
     await page.waitForFunction(() => document.querySelector("canvas[data-speed]").dataset.gear === "1");
     await waitForSpeed(1, 10);

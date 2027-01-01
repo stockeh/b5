@@ -2,7 +2,7 @@
 
 The A4 body uses the [B5 S4 chassis profile](dynamics.md). Its acceleration model uses the B5 S4
 2.7-litre V6 with two RS4 K04 turbos. The automatic driver shifts a six-speed
-01E with a friction clutch.
+01E with a friction clutch. In Realism the player [shifts by hand](#manual-shifting).
 
 ## Full-load reference
 
@@ -96,10 +96,29 @@ axle at two-thirds of input torque. Both wheels on each axle receive equal
 drive torque. Excess torque accelerates the wheels. With one wheel lifted,
 once it reaches constant speed [there is no longer a reaction torque to multiply](https://torsen.com/ask-torsen-torque-bias-ratio-functional-questions/).
 
+## Manual shifting
+
+Realism uses [manual selection](../../components/flagstaff/shifting/manual.ts) on keyboard devices.
+`.` shifts up and `,` shifts down through R and 1–6, one gate per press. W always
+accelerates and S always brakes, including in reverse. The Auto choice under Shifting in Settings, Casual, touch devices and
+`?shift=0` keep the automatic driver, as does the showroom road test.
+
+The clutch remains automatic, so the engine idles instead of stalling. Shifts use
+the same 310 ms interruption. A hard fuel cut at about 7,070 rpm lasts at least
+70 ms and releases below 7,000 rpm, which makes the engine bounce off the limiter.
+Closed-throttle drag is about 40% higher than in automatic and rises steeply past
+the cutoff. The tachometer face marks 7,000–8,000 rpm in red.
+
+Downshifts are rev matched up to redline. Beyond it the clutch drags the engine
+up, so a poor downshift over-revs and can make the tires slip. Engine braking is
+capped near the tires' available grip, the clutch gives way toward 8,200 rpm, and
+nothing is damaged. The gearbox refuses a change between R and 1 above 5 mph and a
+downshift that would ask for more than 11,000 rpm. The handbrake opens the clutch.
+
 ## Verification
 
 Run `node scripts/flagstaff/powertrain-check.mjs` with Node 26. It checks the
 driveline against six points on the power graph with constant-speed rollers,
 then exercises spool, lift-off, idle, altitude, split traction, dry upshifts,
-braking downshifts and snow wheelspin. The adjacent `dynamics-check.mjs`
+braking downshifts and snow wheelspin. `shifting-check.mjs` covers manual selection. The adjacent `dynamics-check.mjs`
 measures acceleration, load transfer, braking and handling on the full chassis.

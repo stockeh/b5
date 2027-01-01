@@ -228,7 +228,7 @@ export function createVehicle(ground: Ground): Vehicle {
     Object.assign(state, {
       gear: drive.gear, rpm: drive.rpm, boost: drive.boost,
       effectiveThrottle: drive.effectiveThrottle, clutchTorque: drive.clutchTorque,
-      previousGear: drive.previousGear, shiftProgress: drive.shiftProgress,
+      previousGear: drive.previousGear, shiftProgress: drive.shiftProgress, limiter: false,
     });
     corners.forEach((c, i) => {
       c.hub = c.road.height;
@@ -429,6 +429,7 @@ export function createVehicle(ground: Ground): Vehicle {
     state.boost = drive.boost;
     state.effectiveThrottle = drive.effectiveThrottle;
     state.clutchTorque = drive.clutchTorque;
+    state.limiter = drive.limiter;
 
     let along = 0, across = 0, thrust = 0, frontSide = 0, rearSide = 0, brakingForce = 0;
     for (let i = 0; i < 4; i++) {
@@ -576,6 +577,18 @@ export function createVehicle(ground: Ground): Vehicle {
 
   return {
     state, reset, step,
+    setManual(on) {
+      drive.setManual(on);
+      state.manual = on;
+    },
+    shift(direction) {
+      const forward = state.vx * Math.sin(state.yaw) - state.vz * Math.cos(state.yaw);
+      if (!drive.select(direction, forward)) return false;
+      state.gear = drive.gear;
+      state.previousGear = drive.previousGear;
+      state.shiftProgress = drive.shiftProgress;
+      return true;
+    },
     get roadWheels() {
       let count = 0;
       for (let i = 0; i < 4; i++) {

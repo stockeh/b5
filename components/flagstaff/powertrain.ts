@@ -1,5 +1,7 @@
 // APR Stage III 2.7T with RS4 K04s. See scripts/flagstaff/powertrain.md for
 // the source graph, gearbox codes, and the assumptions behind transients.
+import { canShift, crankLimit, dragLimit, fuelCut, gaugeMax, manualDrag, nextGear } from "./shifting/manual";
+
 export const lbFt = 1.35581795; // N·m per lb-ft
 const rpmPerRad = 30 / Math.PI;
 const idle = 850;
@@ -78,7 +80,7 @@ const upshift = ratios.map((ratio, gear) => {
 
 export const powertrain = {
   tune: "Stage III", engine: "2.7T V6", turbos: "Twin K04", transmission: "01E",
-  idle, redline, cutoff, ratios, reverseRatio, finalDrive, upshift, efficiency, boostCompensation,
+  idle, redline, cutoff, gaugeMax, ratios, reverseRatio, finalDrive, upshift, efficiency, boostCompensation,
   shifter, selectorTime, clutchTime, shiftTime,
 } as const;
 
@@ -91,6 +93,8 @@ export function createPowertrain(radius: number) {
   let shift = 0, hold = 0, down = false;
   let freeOmega = 0;
   let effectiveThrottle = 0, clutchTorque = 0;
+  let manual = false, cut = 0, forced = false, limiting = 0;
+  const current = () => gear < 0 ? -1 : gear + 1;
 
   function reset(omega = 0) {
     gear = 0;
@@ -102,7 +106,35 @@ export function createPowertrain(radius: number) {
     boost = shift = hold = 0;
     effectiveThrottle = clutchTorque = 0;
     down = false;
+    cut = 0;
+    forced = false;
+    limiting = 0;
     output.fill(0);
+  }
+
+  function setManual(on: boolean) {
+    if (on === manual) return;
+    manual = on;
+    cut = 0;
+    forced = false;
+    limiting = 0;
+  }
+
+  // Move one gate up or down. `forward` is signed road speed in m/s.
+  function select(step: 1 | -1, forward: number) {
+    const from = current(), to = nextGear(from, step, ratios.length);
+    const nextRpm = to > 0 ? Math.max(0, forward / radius) * rpmPerRad * finalDrive * ratios[to - 1] : 0;
+    if (!manual || !canShift(from, to, forward, nextRpm)) return false;
+    previousGear = from;
+    gear = to < 0 ? -1 : to - 1;
+    // The blip stops at redline. Beyond it the clutch has to drag the
+    // engine up on its own.
+    forced = step < 0 && nextRpm > redline;
+    down = step < 0 && to > 0;
+    shift = shiftTime;
+    hold = 0;
+    cut = 0;
+    return true;
   }
 
   // Torques in N m before the individual brakes and tire reactions. The
@@ -126,7 +158,9 @@ export function createPowertrain(radius: number) {
     const road = Math.max(0, speed / radius) * rpmPerRad * finalDrive;
     shift = Math.max(0, shift - dt);
     hold = Math.max(0, hold - dt);
-    if (reverse !== (gear < 0)) {
+    if (manual) {
+      reverse = gear < 0;
+    } else if (reverse !== (gear < 0)) {
       previousGear = gear < 0 ? -1 : gear + 1;
       gear = reverse ? -1 : 0;
       down = false;
@@ -154,10 +188,15 @@ export function createPowertrain(radius: number) {
     const engage = Math.max(0, 1 - shift / clutchTime);
     // Auto-operated clutch and a throttle blip on downshifts. Neither a
     // creeping converter nor a hill hold supplies torque with the pedals up.
-    const blip = down && shift > clutchTime && rpm < targetRpm - 150;
+    const blip = down && shift > clutchTime && rpm < targetRpm - 150 && !(forced && rpm > redline - 300);
     // Taper through the last 100 rpm. A binary cut can keep exciting the
     // free wheel's inertia and falsely sustain Torsen bias on a lifted axle.
-    const limiter = Math.max(0, Math.min(1, (cutoff - rpm) / (cutoff - redline)));
+    let limiter = Math.max(0, Math.min(1, (cutoff - rpm) / (cutoff - redline)));
+    if (manual) {
+      cut = fuelCut(cut, dt, rpm, redline, cutoff);
+      limiter = cut ? 0 : 1;
+      limiting = (cut && throttle > 0) || rpm > cutoff + 100 ? 0.2 : Math.max(0, limiting - dt);
+    }
     const pedal = limiter * (blip ? 1 : throttle * engage);
 
     // Ambient pressure with elevation, normalized to sea level. Closed-loop
@@ -168,7 +207,7 @@ export function createPowertrain(radius: number) {
     const lag = request > boost ? (0.12 + Math.max(0, 4100 - rpm) * 0.00011) / air : 0.14;
     boost += (request - boost) * (1 - Math.exp(-dt / lag));
     const available = availableTorque(rpm, air, Math.min(boost, request), nominal);
-    const drag = Math.min(1, (rpm - idle) / 300) * (28 + rpm * 0.009);
+    const drag = manual ? manualDrag(rpm, idle, cutoff) : Math.min(1, (rpm - idle) / 300) * (28 + rpm * 0.009);
     const engine = pedal * available - (1 - pedal) * drag;
 
     // Solve the clutch impulse against the inertia of all four wheels
@@ -176,7 +215,9 @@ export function createPowertrain(radius: number) {
     // capacity, ramped in as the engine comes off idle or finishes a shift.
     const launch = throttle * (Math.max(0, rpm - idle) / 1900) ** 2;
     const rolling = (targetRpm - idle - throttle * 750) / 700;
-    const capacity = 770 * engage * Math.min(1, Math.max(rolling, launch));
+    let capacity = 770 * engage * Math.min(1, Math.max(rolling, launch));
+    // Pulling the handbrake in manual also dips the clutch.
+    if (manual && handbrake) capacity = 0;
     // The previous tire+brake impulse is the difference between each step's
     // free and measured shaft speeds. Include it so sustained load doesn't
     // leave a fictitious clutch slip, especially in the short first gear.
@@ -185,7 +226,15 @@ export function createPowertrain(radius: number) {
       + (engine * dt) / engineInertia - reactionOmega * ratio;
     const drive = freeSlip >= 0 ? efficiency : 1 / efficiency;
     const invInertia = 1 / engineInertia + ratio ** 2 * drive / (4 * wheelInertia);
-    const clutch = Math.max(-capacity, Math.min(capacity, freeSlip / (dt * invInertia)));
+    let floor = capacity;
+    if (manual) {
+      let held = 0;
+      for (let i = 0; i < 4; i++) held += wheels[i].load * grip[i] * radius;
+      floor = Math.min(capacity, dragLimit(held, ratio * (1 / efficiency)));
+      // Past the end of the dial the plates give way.
+      if (rpm > crankLimit - 400) floor *= Math.max(0, Math.min(1, (crankLimit - rpm) / 400));
+    }
+    const clutch = Math.max(-floor, Math.min(capacity, freeSlip / (dt * invInertia)));
     effectiveThrottle = pedal;
     clutchTorque = clutch;
     rpm = Math.max(idle, rpm + ((engine - clutch) * dt * rpmPerRad) / engineInertia);
@@ -214,13 +263,17 @@ export function createPowertrain(radius: number) {
   return {
     step,
     reset,
+    setManual,
+    select,
+    get manual() { return manual; },
+    get limiter() { return manual ? limiting > 0 : rpm >= redline; },
     get rpm() { return rpm; },
     get gear() { return gear < 0 ? -1 : gear + 1; },
     get previousGear() { return previousGear; },
     get shiftProgress() {
       // The selector seats before clutch take-up, except for the short
       // reverse/first exchange which runs during the brake release.
-      if (previousGear < 0 || gear < 0) return 1 - shift / clutchTime;
+      if (!manual && (previousGear < 0 || gear < 0)) return 1 - shift / clutchTime;
       return Math.min(1, (shiftTime - shift) / selectorTime);
     },
     get boost() { return boost; },

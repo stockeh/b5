@@ -7,11 +7,13 @@ import { DEFAULT_MINUTES } from "@/components/flagstaff/astronomy";
 import { DEFAULT_DRIVER_FOV, DEFAULT_FOV, MAX_FOV, MIN_FOV } from "@/components/flagstaff/chase";
 import type { DrivingMode } from "@/components/flagstaff/game";
 import { sceneURL } from "@/components/flagstaff/loading";
+import { canShiftByHand, manualFor, shiftingEnabled, type Transmission } from "@/components/flagstaff/shifting/state";
 import bounds from "../public/flagstaff/relief.json";
 import styles from "./home.module.css";
 
 export type Settings = {
   mode: DrivingMode;
+  transmission: Transmission; // Applies in Realism.
   units: "mph" | "km/h";
   fov: number;
   driverFov: number;
@@ -20,7 +22,7 @@ export type Settings = {
 };
 
 const defaultSettings: Settings = {
-  mode: "realism", units: "mph", fov: DEFAULT_FOV, driverFov: DEFAULT_DRIVER_FOV, minutes: DEFAULT_MINUTES, volume: 25,
+  mode: "realism", transmission: "manual", units: "mph", fov: DEFAULT_FOV, driverFov: DEFAULT_DRIVER_FOV, minutes: DEFAULT_MINUTES, volume: 25,
 };
 const storageKey = "flagstaff.settings";
 const bindings = [
@@ -31,6 +33,16 @@ const bindings = [
   ["Headlights", "L", "Automatic"],
   ["Camera view", "V", "Tap the eye icon"],
 ];
+const manualBindings = [
+  bindings[0],
+  ["Brake", "S", "Hold Brake"],
+  ...bindings.slice(2, 4),
+  ["Downshift / upshift", "< / >", ""],
+  ...bindings.slice(4),
+];
+
+// `?shift=0` restores the single-row key guide.
+const shiftGuide = typeof window !== "undefined" && shiftingEnabled();
 
 function validFov(value: number) {
   return Number.isInteger(value) && value >= MIN_FOV && value <= MAX_FOV;
@@ -51,6 +63,7 @@ export function readSettings(): Settings {
     const driverFov = saved?.driverFov ?? (fov !== DEFAULT_FOV ? fov : undefined);
     return {
       mode,
+      transmission: saved?.transmission === "auto" ? "auto" : "manual",
       units: saved?.units === "km/h" ? "km/h" : "mph",
       fov: validFov(fov) ? fov : DEFAULT_FOV,
       driverFov: validFov(driverFov) ? driverFov : DEFAULT_DRIVER_FOV,
@@ -69,9 +82,9 @@ export function useSettings() {
     setSettings(next);
     try {
       // Driving mode lasts through Home and Play, but resets on page load.
-      const { units, fov, driverFov, minutes, volume } = next;
+      const { transmission, units, fov, driverFov, minutes, volume } = next;
       localStorage.setItem(storageKey, JSON.stringify({
-        units, fov, driverFov, fovDefault: DEFAULT_FOV, minutes, minutesDefault: DEFAULT_MINUTES, volume,
+        transmission, units, fov, driverFov, fovDefault: DEFAULT_FOV, minutes, minutesDefault: DEFAULT_MINUTES, volume,
       }));
     } catch {
       // Storage may be blocked. Keep changes for this session.
@@ -117,6 +130,7 @@ export function SettingsDialog({
   }
 
   const { minutes, volume } = settings;
+  const manual = manualFor(settings.mode, settings.transmission);
   const fov = settings[fovKey];
   const hour = Math.floor(minutes / 60);
   const time = `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
@@ -153,6 +167,20 @@ export function SettingsDialog({
             </button>
           ))}
         </div>
+        {settings.mode === "realism" && canShiftByHand() && (
+          <div className={styles.row} role="group" aria-label="Shifting">
+            Shifting
+            {(["manual", "auto"] as const).map((transmission) => (
+              <button
+                key={transmission}
+                aria-pressed={transmission === settings.transmission}
+                onClick={() => onSettings({ ...settings, transmission })}
+              >
+                {transmission === "manual" ? "Manual" : "Auto"}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={styles.slider}>
           <label htmlFor="fov">FOV</label>
           <input
@@ -180,8 +208,8 @@ export function SettingsDialog({
           />
           <output htmlFor="volume">{volume ? volume + "%" : "Muted"}</output>
         </div>
-        <dl className={styles.bindings}>
-          {bindings.map(([action, key, gesture]) => (
+        <dl className={manual ? `${styles.bindings} ${styles.manualBindings}` : styles.bindings}>
+          {(manual ? manualBindings : bindings).map(([action, key, gesture]) => (
             <div key={action}>
               <dt>{action}</dt>
               <dd className={styles.keyboard}>{key}</dd>
@@ -248,22 +276,52 @@ export function LoadingScreen({ preview, ready, onFinish }: {
   );
 }
 
-export function DrivingKeys({ dismissed }: { dismissed?: boolean }) {
-  const keys = (
-    <div className={styles.keys} aria-hidden={dismissed} role="group" aria-label="Driving controls">
+export function DrivingKeys({ dismissed, remind, manual }: { dismissed?: boolean; remind?: boolean; manual: boolean }) {
+  const shiftKeys = (
+    <>
+      <span><kbd title="Downshift">{"<"}</kbd>Downshift</span>
+      <span><kbd title="Upshift">{">"}</kbd>Upshift</span>
+    </>
+  );
+  const drive = (
+    <>
       <span><kbd title="Gas">W</kbd>Gas</span>
       <span><kbd title="Left">A</kbd>Left</span>
       <span><kbd title="Brake">S</kbd>Brake</span>
       <span><kbd title="Right">D</kbd>Right</span>
+    </>
+  );
+  const keys = shiftGuide ? (
+    <div className={`${styles.keys} ${styles.guide}`} aria-hidden={dismissed} role="group" aria-label="Driving controls">
+      {drive}
+      <span className={styles.space}><kbd title="Handbrake">Space</kbd>Handbrake</span>
+      {manual && shiftKeys}
+    </div>
+  ) : (
+    <div className={styles.keys} aria-hidden={dismissed} role="group" aria-label="Driving controls">
+      {drive}
       <span><kbd title="Handbrake">Space</kbd>Handbrake</span>
     </div>
   );
   if (dismissed === undefined) return keys;
-  return <div className={`${styles.home} ${styles.hintsOnly}`}>{keys}</div>;
+  return (
+    <div className={`${styles.home} ${styles.hintsOnly}${shiftGuide ? " " + styles.lowered : ""}`}>
+      {keys}
+      {manual && remind !== undefined && (
+        <div
+          className={`${styles.keys} ${styles.guide}`} aria-hidden={!remind || !dismissed}
+          role="group" aria-label="Shift controls"
+        >
+          {shiftKeys}
+        </div>
+      )}
+    </div>
+  );
 }
 
 type HomeProps = {
   mode: DrivingMode;
+  manual: boolean;
   onMode: (mode: DrivingMode) => void;
   onPlay: () => void;
   onShowroom: () => void;
@@ -272,13 +330,14 @@ type HomeProps = {
 
 export default function Home({
   mode,
+  manual,
   onMode,
   onPlay,
   onShowroom,
   onOpenSettings,
 }: HomeProps) {
   return (
-    <div className={styles.home}>
+    <div className={shiftGuide ? `${styles.home} ${styles.lowered}` : styles.home}>
       <nav className={styles.actions} aria-label="Home">
         <button aria-label="Showroom" title="Showroom" onClick={onShowroom}>
           <svg
@@ -312,7 +371,7 @@ export default function Home({
         <Play size={16} fill="currentColor" aria-hidden />
         Play
       </button>
-      <DrivingKeys />
+      <DrivingKeys manual={manual} />
     </div>
   );
 }
