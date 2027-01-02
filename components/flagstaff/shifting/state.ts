@@ -51,5 +51,5 @@ export function manualFor(mode: DrivingMode, transmission: Transmission = "manua
 }
 
 export function shiftKey(code: string): 1 | -1 | 0 {
-  return code === "Period" ? 1 : code === "Comma" ? -1 : 0;
+  return code === "Period" || code === "ArrowRight" ? 1 : code === "Comma" || code === "ArrowLeft" ? -1 : 0;
 }

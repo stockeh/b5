@@ -266,7 +266,9 @@ function Game({
         cycleCamera();
         return;
       }
-      const shift = drive.state.manual ? shiftKey(event.code) : 0;
+      // A focused slider keeps its arrow keys.
+      const seeking = event.target === range && event.code.startsWith("Arrow");
+      const shift = drive.state.manual && !seeking ? shiftKey(event.code) : 0;
       if (shift) {
         event.preventDefault();
         if (!down || event.repeat) return;

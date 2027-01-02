@@ -153,7 +153,7 @@ assert.ok(Math.abs(along()) < .1 && drive.state.gear === -1, "S brakes in R");
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.location = { search: "" };
 assert.ok(manualFor("realism") && !manualFor("casual") && !manualFor("realism", "auto"));
-assert.deepEqual(["Comma", "Period", "KeyW"].map(shiftKey), [-1, 1, 0]);
+assert.deepEqual(["Comma", "Period", "ArrowLeft", "ArrowRight", "KeyW"].map(shiftKey), [-1, 1, -1, 1, 0]);
 rejectShift(123);
 assert.equal(getShiftState().rejectedAt, 123);
 assert.deepEqual([getShiftState().redlineRpm, getShiftState().maxRpm], [7000, 8000]);

@@ -21,7 +21,7 @@ Each page load starts in **[Casual](../scripts/flagstaff/casual.md)** on mobile 
 | W | Gas, in every gear with manual shifting. With automatic shifting, brake in reverse and hold to return to first gear. |
 | A / D | Steer left / right |
 | S | Brake. With automatic shifting, hold below 2 mph for 0.2 seconds in Realism or 0.55 seconds in Casual to engage reverse. |
-| < / > | Downshift / upshift in Realism. Downshift from first below 5 mph for reverse. |
+| < / > or ← / → | Downshift / upshift in Realism. Downshift from first below 5 mph for reverse. |
 | Space | Rear handbrake |
 | RESET or R | Return to the right lane 25 m before the incident at a quarter of your original speed. A hard impact enables RESET immediately and resetting repairs the car. With all four tires off the road, it appears after 1 second or as soon as the car’s center reaches 3 m beyond the edge. |
 | L | Toggle headlights and running lights. Return Home to restore automatic timing. |

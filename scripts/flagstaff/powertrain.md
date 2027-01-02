@@ -99,7 +99,7 @@ once it reaches constant speed [there is no longer a reaction torque to multiply
 ## Manual shifting
 
 Realism uses [manual selection](../../components/flagstaff/shifting/manual.ts) on keyboard devices.
-`.` shifts up and `,` shifts down through R and 1–6, one gate per press. W always
+`.` or → shifts up and `,` or ← shifts down through R and 1–6, one gate per press. W always
 accelerates and S always brakes, including in reverse. The Auto choice under Shifting in Settings, Casual, touch devices and
 `?shift=0` keep the automatic driver, as does the showroom road test.
 
