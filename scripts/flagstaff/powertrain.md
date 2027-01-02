@@ -115,6 +115,14 @@ capped near the tires' available grip, the clutch gives way toward 8,200 rpm, an
 nothing is damaged. The gearbox refuses a change between R and 1 above 5 mph and a
 downshift that would ask for more than 11,000 rpm. The handbrake opens the clutch.
 
+The [shift reminder](../../components/flagstaff/shifting/reminder.ts) suggests an
+upshift after holding the gas within 500 rpm of redline in gears 1–5: one second
+before the first shift and three seconds after it. It suggests a downshift after
+three seconds on the gas in gears 3–6 when road speed is below 1,800 rpm in that
+gear. The hint stays four to eight seconds. Following it dismisses it, except
+that the downshift hint stays while the new gear is still too tall.
+Ignoring it starts a 20 second cooldown that doubles up to 80 seconds.
+
 ## Verification
 
 Run `node scripts/flagstaff/powertrain-check.mjs` with Node 26. It checks the

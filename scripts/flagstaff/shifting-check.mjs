@@ -163,28 +163,91 @@ globalThis.location = { search: "" };
 globalThis.matchMedia = () => ({ matches: true });
 assert.ok(!manualFor("realism"), "Touch devices stay automatic");
 
-// The shift reminder shows once, after dwelling near redline.
-const { createShiftReminder, reminderHold } = await source("shifting/reminder");
-const high = { ...getShiftState(), gear: 1, rpm: 6900, manual: true, limiter: false };
-const low = { ...high, rpm: 3000 };
-const watch = (reminder, car, seconds) => {
-  let shown = false;
-  for (let i = 0; i < Math.round(seconds * 10); i++) shown = reminder.update(car, .1);
-  return shown;
+// The shift reminder suggests one shift and comes back later.
+const { createShiftReminder, reminder: R } = await source("shifting/reminder");
+const high = { ...getShiftState(), gear: 2, rpm: 6900, speedMph: 64, manual: true, limiter: false };
+const cruise = { ...high, rpm: 4000, speedMph: 38 };
+const lug = { ...high, gear: 5, rpm: 1920, speedMph: 10 };
+const watch = (r, car, seconds, gas = true) => {
+  let hint = r.hint;
+  for (let i = 0; i < Math.round(seconds * 10); i++) hint = r.update(car, gas, .1);
+  return hint;
 };
-const reminder = createShiftReminder();
-assert.ok(!watch(reminder, low, 10), "No reminder at low revs");
-assert.ok(!watch(reminder, { ...high, manual: false }, 10), "No reminder in automatic");
-assert.ok(!watch(reminder, high, .4) && !watch(reminder, low, 1), "A brief spike is ignored");
-assert.ok(watch(reminder, high, 1), "Dwelling near redline shows the reminder");
-assert.ok(watch(reminder, low, reminderHold - .5), "The reminder holds");
-assert.ok(!watch(reminder, high, 1), "The reminder leaves after five seconds");
-assert.ok(!watch(reminder, high, 30), "The reminder shows once");
-const taught = createShiftReminder();
-taught.shifted();
-assert.ok(!watch(taught, high, 10), "No reminder after a shift");
-const learned = createShiftReminder();
-assert.ok(watch(learned, high, 1));
-learned.shifted();
-assert.ok(!learned.visible, "Shifting dismisses the reminder");
+const until = (r, car, limit) => {
+  for (let t = 0; t < limit && !r.hint; t += .1) r.update(car, true, .1);
+  return r.hint;
+};
+const taught = () => { const r = createShiftReminder(); r.shifted(1, high); return r; };
+{
+  const r = createShiftReminder();
+  assert.equal(watch(r, cruise, 10), 0, "No reminder at cruising revs");
+  assert.equal(watch(r, { ...high, manual: false }, 10), 0, "No reminder in automatic");
+  assert.equal(watch(r, { ...high, gear: 6 }, 10), 0, "No upshift reminder in top gear");
+  assert.equal(watch(r, { ...high, gear: -1 }, 10), 0, "No reminder in reverse");
+  assert.equal(watch(r, high, 10, false), 0, "No reminder off the gas");
+  assert.ok(!watch(r, high, .5) && !watch(r, cruise, 1), "A brief spike is ignored");
+  assert.equal(watch(r, high, R.firstDwell - .2), 0, "The reminder waits");
+  assert.equal(watch(r, high, .3), 1, "Dwelling near redline suggests an upshift");
+  assert.equal(watch(r, cruise, R.minHold - .5, false), 1, "The reminder stays long enough to read");
+  assert.equal(watch(r, cruise, 1, false), 0, "The reminder leaves after lifting off");
+  assert.equal(watch(r, high, R.cooldown - 1), 0, "An ignored reminder cools down");
+  assert.equal(until(r, high, 2 + R.firstDwell), 1, "The reminder comes back");
+  assert.equal(watch(r, high, R.maxHold - .5), 1, "The reminder stays while held");
+  assert.equal(watch(r, high, 1), 0, "The reminder has a longest stay");
+  assert.equal(watch(r, high, R.cooldown * 2 - 1), 0, "Ignoring it again doubles the cooldown");
+  assert.equal(until(r, high, 2 + R.firstDwell), 1);
+}
+{
+  const r = taught();
+  assert.equal(watch(r, high, R.dwell - .2), 0, "A driver who has shifted gets longer");
+  assert.equal(watch(r, high, .3), 1, "The reminder still comes after shifting");
+  r.shifted(-1, { ...high, gear: 1 });
+  assert.equal(r.hint, 1, "The wrong key leaves the reminder up");
+  const third = { ...high, gear: 3 };
+  r.shifted(1, third);
+  assert.equal(r.hint, 0, "Shifting dismisses the reminder");
+  assert.equal(watch(r, third, R.dwell - .2), 0, "The full delay applies again");
+  assert.equal(watch(r, third, .3), 1, "Holding redline in another gear brings it back");
+  assert.equal(watch(r, high, .1), 0, "A reset clears the reminder");
+  assert.equal(watch(r, high, R.dwell + .1), 1);
+  r.hide();
+  assert.equal(r.hint, 0);
+}
+{
+  const r = taught();
+  assert.equal(watch(r, { ...lug, gear: 1 }, 10), 0, "No downshift reminder in first");
+  assert.equal(watch(r, lug, 10, false), 0, "No downshift reminder off the gas");
+  assert.equal(watch(r, lug, R.lugDwell - .2), 0);
+  assert.equal(watch(r, lug, .3), -1, "Lugging suggests a downshift");
+  r.shifted(-1, { ...lug, gear: 4 });
+  assert.equal(r.hint, -1, "The reminder stays while the gear is still too tall");
+  r.shifted(-1, { ...lug, gear: 2 });
+  assert.equal(r.hint, 0, "Reaching a low enough gear dismisses it");
+}
+// The same rules against the real powertrain.
+{
+  const drive = (gear, seconds) => {
+    const { car, state, run } = rig();
+    const r = createShiftReminder();
+    for (let g = 1; g < gear; g++) {
+      car.shift(1);
+      publishShiftState(state);
+      r.shifted(1, getShiftState());
+    }
+    let t = 0, at = 0, hint = 0, red = 0;
+    run(seconds, gas, () => {
+      t += dt;
+      publishShiftState(state);
+      if (!red && state.rpm >= 6500) red = t;
+      const now = r.update(getShiftState(), true, dt);
+      if (now && !at) { at = t; hint = now; }
+    });
+    return { at, hint, red };
+  };
+  const first = drive(1, 6);
+  assert.equal(first.hint, 1);
+  assert.ok(Math.abs(first.at - first.red - R.firstDwell) < .1, `First reminder at ${first.at}`);
+  assert.equal(drive(2, 7).hint, 0, "Pulling away in second is left alone");
+  assert.equal(drive(4, 5).hint, -1, "Pulling away in fourth asks for a downshift");
+}
 console.log("shifting checks passed");

@@ -11,7 +11,7 @@ import { meters } from "@/components/flagstaff/course";
 import { compact } from "@/components/flagstaff/assets";
 import { AssetError, GraphicsError, watchStartup, type SceneProgress } from "@/components/flagstaff/loading";
 import { mountShiftHud } from "@/components/flagstaff/shifting/hud";
-import { shiftReminder } from "@/components/flagstaff/shifting/reminder";
+import { shiftReminder, type ShiftHint } from "@/components/flagstaff/shifting/reminder";
 import {
   getShiftState, manualFor, publishShiftState, rejectShift, shiftKey, shiftingEnabled,
 } from "@/components/flagstaff/shifting/state";
@@ -83,7 +83,7 @@ function Game({
   onHome: () => void;
 }) {
   const [hasDriven, setHasDriven] = useState(false);
-  const [remind, setRemind] = useState(false);
+  const [remind, setRemind] = useState<ShiftHint>(0);
   const lightOverride = useRef<boolean | undefined>(undefined);
   const map = useRef<HTMLCanvasElement>(null);
   const speed = useRef<HTMLSpanElement>(null);
@@ -172,8 +172,10 @@ function Game({
       if (drive.trip.tick(elapsed)) dirty = true;
       const dt = Math.min(0.12, elapsed / 1000);
       if (drive.advance(controls, dt, readSettings().mode)) dirty = true;
-      const reminded = shiftReminder.visible;
-      if (shiftReminder.update(getShiftState(), dt) !== reminded) setRemind(!reminded);
+      const reminded = shiftReminder.hint;
+      const gas = controls.throttle > 0 && !controls.brake && !controls.handbrake;
+      const hint = shiftReminder.update(getShiftState(), gas, dt);
+      if (hint !== reminded) setRemind(hint);
     }
     let previousDraw = 0;
     let resized = false;
@@ -229,6 +231,8 @@ function Game({
     }
     function recover() {
       if (!drive.reset()) return;
+      shiftReminder.hide();
+      setRemind(0);
       viewer.audio.resetContacts();
       camera.reset();
       last = performance.now();
@@ -268,11 +272,11 @@ function Game({
         if (!down || event.repeat) return;
         const now = performance.now();
         simulate(now);
-        shiftReminder.shifted();
-        setRemind(false);
         if (drive.shift(shift)) {
           dirty = true;
           publishShiftState(drive.state);
+          shiftReminder.shifted(shift, getShiftState());
+          setRemind(shiftReminder.hint);
         } else rejectShift(now);
         return;
       }
@@ -296,6 +300,8 @@ function Game({
     function place() {
       release();
       drive.place(meters(range.valueAsNumber));
+      shiftReminder.hide();
+      setRemind(0);
       viewer.audio.resetContacts();
       previousDraw = 0;
       previousPosition = "";
@@ -364,7 +370,7 @@ function Game({
         <input ref={slider} aria-label="Course position" type="range" min={0} max={100} step={0.01} />
         <output aria-label="Course percentage" ref={percentage} />
       </footer>
-      <DrivingKeys dismissed={hasDriven} remind={remind} manual={manualFor(settings.mode, settings.transmission)} />
+      <DrivingKeys dismissed={hasDriven} remind={!!remind} manual={manualFor(settings.mode, settings.transmission)} />
     </>
   );
 }

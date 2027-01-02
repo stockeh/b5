@@ -341,8 +341,12 @@
 
 /* The shift reminder can appear over any scenery. */
 .keys.guide[aria-label="Shift controls"] {
-  color: #fff;
+  color: #ff4d40;
   text-shadow: 0 0 2px #000c, 0 1px 5px #000d, 0 0 14px #0009;
+}
+
+.keys.guide[aria-label="Shift controls"] kbd {
+  color: inherit;
 }
 
 .dialog {
@@ -551,6 +555,13 @@
   }
   .hintsOnly .keys {
     transition: opacity 320ms ease-out, visibility 320ms;
+  }
+  .keys.guide[aria-label="Shift controls"][aria-hidden="false"] {
+    animation: remind 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes remind {
+    from { color: #fff; }
+    to { color: #ff4d40; }
   }
   .actions,
   .modes,
