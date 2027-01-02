@@ -38,7 +38,7 @@ const sane = (code) => {
 };
 
 // Rock.
-for (const map of ["color", "normal", "arm"]) assert.ok(existsSync(new URL(`flagstaff/r5/assets/cliff-blocky-${map}.webp`, root)));
+for (const map of ["color", "normal", "arm"]) assert.ok(existsSync(new URL(`flagstaff/r5/scans/cliff-blocky-${map}.webp`, root)));
 await outcrops(base, new THREE.SpotLight(), new THREE.DirectionalLight());
 const stone = base.scene.children.find(m => !m.castShadow).material;
 await sceneryRock(world, stone, Promise.resolve({ color: new THREE.Texture(), normal: new THREE.Texture(), arm: new THREE.Texture() }));

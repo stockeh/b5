@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { source } from "../test-source.mjs";
@@ -113,5 +113,11 @@ assert.equal(hiddenParts(group("", group("B5Shell", part("B5 body")), group("A4M
   layer.dispose();
   assert.equal(renderer.render, render);
 }
+
+// An unanchored folder rule in .vercelignore drops matching folders at any depth.
+const ignored = readFileSync(new URL("../../../.vercelignore", import.meta.url), "utf8").split("\n")
+  .map(l => /^([\w.-]+)\/$/.exec(l.trim())?.[1]).filter(Boolean);
+for (const f of readdirSync(new URL("../../../public/flagstaff/r5", import.meta.url), { recursive: true }))
+  for (const dir of f.split(/[\\/]/).slice(0, -1)) assert.ok(!ignored.includes(dir), `${f} would be left out of the deployment`);
 
 console.log("r5 optimize checks passed");

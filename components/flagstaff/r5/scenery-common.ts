@@ -11,7 +11,7 @@ export function sceneryActive(world: World) {
 // A missing scan costs the refinement, never the scene.
 export function scenerySet(world: World, id: string, anisotropy = 4): Promise<R5Set | null> {
   if (!sceneryActive(world)) return Promise.resolve(null);
-  return loadR5Set(world, "assets/" + id, { anisotropy }).catch(error => {
+  return loadR5Set(world, "scans/" + id, { anisotropy }).catch(error => {
     if (!world.signal?.aborted) console.warn(error);
     return null;
   });

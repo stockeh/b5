@@ -236,9 +236,9 @@ They load on desktop only.
 
 | Use | File | Sources |
 | --- | --- | --- |
-| Rock cuts and cliffs | `assets/cliff-blocky-*` | [marble_cliff_03](https://polyhaven.com/a/marble_cliff_03) |
-| Small stones | `assets/stone-surface-*` | [rock_boulder_cracked](https://polyhaven.com/a/rock_boulder_cracked) |
-| Fallen limbs | `assets/bark-deadwood-*` | [bark_brown_01](https://polyhaven.com/a/bark_brown_01) |
+| Rock cuts and cliffs | `scans/cliff-blocky-*` | [marble_cliff_03](https://polyhaven.com/a/marble_cliff_03) |
+| Small stones | `scans/stone-surface-*` | [rock_boulder_cracked](https://polyhaven.com/a/rock_boulder_cracked) |
+| Fallen limbs | `scans/bark-deadwood-*` | [bark_brown_01](https://polyhaven.com/a/bark_brown_01) |
 | Meadow grass atlas | `ground-sward` | [Foliage001](https://ambientcg.com/a/Foliage001), [Foliage002](https://ambientcg.com/a/Foliage002), [Foliage003](https://ambientcg.com/a/Foliage003), [Foliage006](https://ambientcg.com/a/Foliage006), [grass_medium_01](https://polyhaven.com/a/grass_medium_01) |
 | Straw mat | `ground-thatch-*` | [withered_grass](https://polyhaven.com/a/withered_grass), [grass_medium_01](https://polyhaven.com/a/grass_medium_01), [Ground073](https://ambientcg.com/a/Ground073) |
 | Dry soil | `ground-grit-*` | [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks) |

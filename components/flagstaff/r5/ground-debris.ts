@@ -14,7 +14,7 @@ import { surfaceGlsl, surfaceSun, useSurface } from "./surface";
 // few instanced draws. Wood gathers under crowns and stone collects at the
 // foot of cuts. Visual only: nothing here collides.
 
-export const DEBRIS_SETS = ["assets/stone-surface", "assets/bark-deadwood"];
+export const DEBRIS_SETS = ["scans/stone-surface", "scans/bark-deadwood"];
 // Linear mean albedo and mean occlusion of those sets.
 const MEAN = [[.2635, .1676, .1008, .914], [.1903, .1525, .1179, .72]];
 
