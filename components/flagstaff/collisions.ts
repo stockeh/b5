@@ -63,6 +63,12 @@ export function createCollisions(sled?: Sled) {
     return peak;
   }
 
+  // Contact with another car is heard but leaves no damage.
+  function bump(strength: number, side: number) {
+    pending ??= { strength: 0, material: "metal", slide: 0 };
+    if (strength > pending.strength) Object.assign(pending, { strength, side, material: "metal" });
+  }
+
   function partReleased() {
     pending ??= { strength: 0, material: "metal", slide: 0 };
     pending.parts = (pending.parts ?? 0) + 1;
@@ -354,7 +360,7 @@ export function createCollisions(sled?: Sled) {
   }
 
   return {
-    post, wall, resolve, clearance, debris, crowns, takeImpact, partReleased,
+    post, wall, resolve, clearance, debris, crowns, takeImpact, bump, partReleased,
     get railImpact() { return railImpact; },
     get sledSpeed() { return sled?.vz ?? 0; },
   };

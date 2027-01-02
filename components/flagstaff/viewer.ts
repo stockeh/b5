@@ -11,6 +11,7 @@ import { loadCarModel, mountCar } from "./car";
 import { start, end } from "./course";
 import { roadPreview } from "./preview";
 import { session } from "./session";
+import { fetchGhosts, loadGhosts, type GhostChoice } from "./ghost";
 import { houses } from "./houses";
 import { boulder, readBoulder } from "./boulder";
 import { rails } from "./rails";
@@ -91,7 +92,7 @@ function materials(
   };
 }
 
-type ViewSettings = { fov: number; driverFov?: number; minutes: number; headlights?: boolean };
+type ViewSettings = { fov: number; driverFov?: number; minutes: number; headlights?: boolean; ghost?: GhostChoice };
 
 export type DriveRecovery = Partial<Pick<ReturnType<typeof session>, "trip" | "station">>;
 
@@ -166,6 +167,8 @@ export async function createViewer(
     // Pavement can finish during landscape assembly. Fail immediately if it
     // cannot be loaded, even if another asset is still in flight.
     const pavement = scans.pavement.catch(error => loading.abort(error));
+    // Only the game passes `ghost`, so capture harnesses draw without one.
+    const ghostFiles = initialSettings.ghost === undefined ? [] : fetchGhosts(new URLSearchParams(location.search), signal);
     const surveyed = survey(signal, request), surveyedBasin = readBoulder(signal, request);
     loader?.land(surveyed, surveyedBasin);
     const [data, model, basin, sampling] = await abortable(Promise.all([
@@ -342,6 +345,7 @@ export async function createViewer(
     const view = chase(world, drive.contact, car.model);
     const initial = recovery?.station ?? param("m", start, start, end);
     drive.place(initial);
+    const ghost = await loadGhosts(ghostFiles, world, drive);
     preview.begin(drive.station);
     resize();
     track.end("shadows");
@@ -387,7 +391,7 @@ export async function createViewer(
     }
 
     function position(
-      mode: "home" | "play", { fov, driverFov, minutes, headlights }: ViewSettings, dt: number,
+      mode: "home" | "play", { fov, driverFov, minutes, headlights, ghost: choice }: ViewSettings, dt: number,
       azimuth = 0, elevation = 0, cameraView: CameraView = "chase", defer = false,
     ) {
       if (minutes !== sky.minutes) {
@@ -413,6 +417,7 @@ export async function createViewer(
       car.update(state, drive.contact, seated, {
         minutes, tripMiles: drive.trip.tripMiles, odometer: drive.trip.odometer,
       }, headlights);
+      ghost?.show(mode === "play", cameraView !== "chase", choice);
       const angle = seated ? driverFov ?? fov : fov;
       const settling = view.update(state, mode, dt, azimuth, elevation, angle, viewHeight, cameraView,
         top, height - viewHeight, reducedMotion.matches);
@@ -527,7 +532,7 @@ export async function createViewer(
       drawnTime = args[1].minutes;
       try { return draw(...args); } finally { frameState.held = false; }
     }
-    return { canvas, drive, audio, equip: car.equip, preview, draw, redraw, resize, dispose, route: data.route, relief };
+    return { canvas, drive, ghostLevels: ghost?.levels ?? [], ghostPosition: ghost?.position, audio, equip: car.equip, preview, draw, redraw, resize, dispose, route: data.route, relief };
   } catch (error) {
     dispose();
     throw error;

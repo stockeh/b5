@@ -36,6 +36,12 @@ Open [the drive](http://localhost:3000/), [the showroom](http://localhost:3000/s
 
 [Course](../components/flagstaff/course.ts) converts between slider percentages and survey stations. The survey extends past both ends of the playable road, so use `meters(percent)` and `percentage(meters)` for conversions. The URL parameter `m` takes a station in metres. Try [a wet bend](http://localhost:3000/?m=2499&wet=0.74) or [higher sun](http://localhost:3000/?m=8170&azimuth=128&altitude=25).
 
+The game replays a recorded drive as a wireframe ghost car with no collisions. The ghost button beside Play cycles through Easy, Hard and Off. Every page load starts on Easy. A dot on the minimap marks the ghost, blue for Easy and red for Hard. Replace `public/flagstaff/ghosts/easy.json` and `hard.json` to change the drives. `?ghost=<url>` loads another file for both levels and `?ghost=0` leaves the ghost out. The [ghost](../components/flagstaff/ghost.ts) reads `{ "version": 1, "fields": ["t", "x", "y", "z", "yaw", "pitch", "roll"], "frames": [[...], ...] }` in `VehicleState` units, with `t` in seconds. `y`, `pitch` and `roll` are optional. The ghost starts on the first driving input and follows the same clock as the player.
+
+`?ghost=live` replaces the recordings with the trained policies driving in real time. The [live ghost](../components/flagstaff/live-ghost.ts), `public/flagstaff/ghosts/live.bin`, which holds the WebAssembly simulation and the Hard checkpoint, and `live-easy.bin`, which holds the Easy checkpoint and seeds known to finish, download only with that flag. Each drive samples new actions; add `&seed=N` to repeat one. `rl/live/build.py` rebuilds the bundle.
+
+`?ghost=race` starts a [racing rival](../components/flagstaff/race-ghost.ts) in the left lane. An Easy rival waits half a second at the start line and eases onto the throttle over the next four seconds. It sees your car and collides with it, using the same response for both cars as in training. Contact causes no damage. A rival that crashes or gets stuck rejoins the road clear of you. To swap in another checkpoint, run `python3 rl/live/build.py path/to/checkpoint.bin`, which rewrites `public/flagstaff/ghosts/race.bin`.
+
 ### Mobile loading and recovery
 
 The [scene loader](../components/flagstaff/loading.ts) retries a transient download failure once. A request times out after 25 seconds without data. If no loading step or transfer advances for 60 seconds, the drive offers Retry. Both timers pause while the tab is hidden. The optional relief image can arrive after the road is ready.

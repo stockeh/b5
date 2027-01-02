@@ -256,15 +256,46 @@
   border-color: currentColor;
 }
 
-.home .play {
-  grid-area: 1 / 2;
+/* Span the row so the ghost toggle never widens the column below. */
+.start {
+  grid-area: 1 / 1 / 2 / 4;
   justify-self: center;
+  display: flex;
+}
+
+.home .play {
   width: 8.5em;
   height: var(--size);
   background: var(--hud-fill);
   border: var(--hud-border);
   border-radius: var(--hud-radius);
   letter-spacing: inherit;
+}
+
+.home .play:has(+ .ghost) {
+  border-right: 0;
+  border-radius: var(--hud-radius) 0 0 var(--hud-radius);
+}
+
+.home .ghost {
+  --fill: var(--hud-fill);
+  width: max(48px, 1.1 * var(--size));
+  background: var(--fill);
+  border: var(--hud-border);
+  border-radius: 0 var(--hud-radius) var(--hud-radius) 0;
+  color: #fff8;
+}
+
+.home .ghost[data-ghost="easy"] {
+  background: linear-gradient(#6fb4ff40, #6fb4ff40), var(--fill);
+  border-color: #a9d4ff;
+  color: #c4e2ff;
+}
+
+.home .ghost[data-ghost="hard"] {
+  background: linear-gradient(#ff4a3a55, #ff4a3a55), var(--fill);
+  border-color: #ff9a8a;
+  color: #ffc2b8;
 }
 
 .row button[aria-pressed="true"] {
@@ -337,6 +368,10 @@
 
 .keys.guide .space {
   grid-column: span 2;
+}
+
+.keys.guide .unused {
+  visibility: hidden;
 }
 
 /* The shift reminder can appear over any scenery. */
@@ -530,6 +565,13 @@
     background: #333b;
     border-color: white;
   }
+  .home .ghost:hover {
+    --fill: #333b;
+    color: #fff;
+  }
+  .home .ghost[data-ghost="off"]:hover {
+    border-color: white;
+  }
   .row button[aria-pressed="true"]:hover {
     background: #eee;
   }
@@ -543,6 +585,10 @@
   .home button:active,
   .dialog button:active {
     transform: scale(0.96);
+  }
+  /* Joined buttons would pull apart. */
+  .start:has(.ghost) button:active {
+    transform: none;
   }
   .loading[aria-hidden="true"] {
     animation-duration: 360ms;
@@ -565,7 +611,7 @@
   }
   .actions,
   .modes,
-  .play,
+  .start,
   .keys {
     animation: reveal 350ms ease-out;
   }
@@ -671,6 +717,16 @@
   .home .play:active {
     background: #fff4;
     border-color: white;
+  }
+
+  .home .ghost {
+    --fill: #111a;
+    width: 52px;
+  }
+
+  .home .ghost svg {
+    width: 24px;
+    height: 24px;
   }
 }
 

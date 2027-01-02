@@ -1,7 +1,7 @@
 import { hubLayout } from "./contact-light";
 import { start, end, percentage } from "./course";
 import { chassis, createVehicle, limitTravel } from "./dynamics";
-import { stepSeconds, type Controls, type DrivingMode } from "./game";
+import { stepSeconds, type Controls, type DrivingMode, type VehicleState } from "./game";
 import { ground, roadHalfWidth } from "./ground";
 import { tripComputer } from "./trip";
 import type { World } from "./world";
@@ -27,6 +27,7 @@ export function session(world: World, startMinutes = 0, history: number | Return
   let station = start;
   let accumulator = 0;
   let parked = true;
+  let rival: ((state: VehicleState) => void) | undefined;
   let recovery: { station: number; speed: number; graceSteps: number; clearSeconds: number } | undefined;
 
   // Safari can deliver a steady 60 Hz as 16, 17, 17 ms. At 240 Hz that
@@ -162,6 +163,7 @@ export function session(world: World, startMinutes = 0, history: number | Return
       pedals.brake = reverse ? controls.throttle : controls.brake;
       if (accumulator < 2 * stepSeconds) capturePose();
       vehicle.step(pedals, stepSeconds, reverse, mode);
+      rival?.(vehicle.state);
       const s = vehicle.state;
       const preHitX = s.vx, preHitZ = s.vz;
       const hit = world.collisions.resolve(s);
@@ -205,6 +207,10 @@ export function session(world: World, startMinutes = 0, history: number | Return
       return true;
     },
     takeImpact: world.collisions.takeImpact,
+    // Another car stepped in lockstep, which may push this one.
+    setRival(step?: (state: VehicleState) => void) { rival = step; },
+    // How far the clock is between the last two physics steps.
+    get blend() { return hasPair ? accumulator / stepSeconds : 1; },
     get station() { return station; },
     get state() { return vehicle.state; },
     get renderState() { return hasPair ? picture : vehicle.state; },

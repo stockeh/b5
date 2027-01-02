@@ -1,5 +1,6 @@
 build/
 assets/
+/rl/
 *.blend
 *.blend[0-9]*
 cars/1998b5a4/references/

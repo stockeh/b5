@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
       "three/addons/*": "./node_modules/three/examples/jsm/*",
     },
   },
+  // The RL side project never ships with the app.
+  outputFileTracingExcludes: { "*": ["rl/**"] },
   devIndicators: false,
   agentRules: false,
   experimental: { agentUpgrade: false },

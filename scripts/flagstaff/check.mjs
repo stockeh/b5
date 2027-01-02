@@ -402,8 +402,20 @@ try {
   console.log("Loaded in", Date.now() - start, "ms");
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
   await snap("home");
-  assert.equal(await page.locator("main button:visible").count(), 3);
+  assert.equal(await page.locator("main button:visible").count(), 4);
+  assert.ok(await page.getByRole("button", { name: "AI ghost: Easy", exact: true }).isVisible());
   assert.ok(await page.getByRole("radio", { name: "Realism" }).isChecked());
+  await checkKeys(page);
+  const keyPlaces = () => page.locator("main kbd:visible").evaluateAll(async keys => {
+    await Promise.all(keys[0].closest('[role="group"]').getAnimations().map(a => a.finished));
+    return keys.slice(0, 5).map(key => key.getBoundingClientRect().toJSON());
+  });
+  const realismKeys = await keyPlaces();
+  await page.getByRole("radio", { name: "Casual" }).click();
+  assert.deepEqual(await page.locator("main kbd:visible").allInnerTexts(), ["W", "A", "S", "D", "Space"]);
+  assert.deepEqual(await keyPlaces(), realismKeys, "Casual keeps the keys where Realism has them");
+  await page.getByRole("radio", { name: "Realism" }).click();
+  await page.getByRole("radio", { name: "Realism" }).blur();
   await checkKeys(page);
   const fov = page.getByRole("slider", { name: "FOV" });
   const time = page.getByRole("slider", { name: "Time" });
@@ -695,17 +707,19 @@ try {
         const style = getComputedStyle(element);
         return {
           font: style.font, letterSpacing: style.letterSpacing, textShadow: style.textShadow,
-          background: style.backgroundColor, border: style.border, radius: style.borderRadius,
+          // The ghost toggle shares Play's right edge.
+          background: style.backgroundColor, border: style.borderTop, radius: style.borderTopLeftRadius,
         };
       });
       const car = await icon("Showroom");
       const settings = await icon("Settings");
       const modes = await center(phone.getByRole("radiogroup"));
       const start = await center(play);
+      const group = await center(play.locator(".."));
       const playStyle = await controlStyle(play);
       const gap = modes.y - start.y - (start.height + modes.height) / 2;
-      assert.ok(Math.abs(start.x - modes.x) < 1 && gap >= 0 && gap <= 5,
-        "Play sits directly above the modes");
+      assert.ok(Math.abs(group.x - modes.x) < 1 && gap >= 0 && gap <= 5,
+        "Play and the ghost toggle sit directly above the modes");
       await play.tap();
       await slider.waitFor();
       for (const pedal of ["brake", "throttle"]) {

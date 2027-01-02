@@ -39,6 +39,7 @@
   "exclude": [
     "build",
     "node_modules",
-    "cars/1998b5a4"
+    "cars/1998b5a4",
+    "rl"
   ]
 }

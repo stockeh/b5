@@ -15,10 +15,12 @@ import { shiftReminder, type ShiftHint } from "@/components/flagstaff/shifting/r
 import {
   getShiftState, manualFor, publishShiftState, rejectShift, shiftKey, shiftingEnabled,
 } from "@/components/flagstaff/shifting/state";
+import type { GhostChoice } from "@/components/flagstaff/ghost";
 import { createViewer, type DriveRecovery } from "@/components/flagstaff/viewer";
 import Home, {
   DrivingKeys, LoadingScreen, SettingsButton, SettingsDialog, useSettings, type LoadingPreview, type Settings,
 } from "./home";
+import { ghostMarker } from "./ghost-marker";
 import { minimap } from "./minimap";
 import { bindPinch, cameraAngles, drivingPointers, homePointers } from "./pointers";
 import Performance from "./showroom/performance";
@@ -116,6 +118,7 @@ function Game({
     const range = slider.current!;
     const reset = resetButton.current;
     const drawMap = minimap(map.current!, viewer.route, viewer.relief);
+    const marker = ghostMarker(map.current!);
     const keys = new Set<string>();
     const controls: Controls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     const canvas = viewer.canvas;
@@ -156,6 +159,8 @@ function Game({
       canvas.dataset.tripMiles = drive.trip.tripMiles.toFixed(4);
       canvas.dataset.odometer = String(drive.trip.odometer);
       drawMap(drive.renderState);
+      const { ghost } = readSettings(), levels = viewer.ghostLevels;
+      marker.draw(drive.renderState, viewer.ghostPosition, ghost === "off" || levels.includes(ghost) ? ghost : levels[0] ?? "off");
     }
 
     let last = performance.now();
@@ -206,7 +211,7 @@ function Game({
         // Allow the boom to settle clear of obstacles even when parked.
         const headlights = headlightsOn();
         canvas.dataset.headlights = String(headlights);
-        dirty = viewer.redraw("play", { fov: current.fov, driverFov: current.driverFov, minutes: drive.trip.minutes, headlights },
+        dirty = viewer.redraw("play", { fov: current.fov, driverFov: current.driverFov, minutes: drive.trip.minutes, headlights, ghost: current.ghost },
           dt, camera.offset.azimuth, camera.offset.elevation, view);
         previousDraw = now;
         previousSettings = current;
@@ -327,6 +332,7 @@ function Game({
     tick();
     return () => {
       cancelAnimationFrame(request);
+      marker.dispose();
       observer.disconnect();
       canvas.removeEventListener("displaychange", moved);
       camera.dispose();
@@ -391,6 +397,9 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
   const [cameraView, setCameraView] = useState<CameraView>("chase");
   const [settings, setSettings] = useSettings();
   const currentSettings = useEffectEvent(() => settings);
+  // Undefined when no ghost loaded. A missing level falls back to the first.
+  const ghostChoices: GhostChoice[] = viewer?.ghostLevels.length ? [...viewer.ghostLevels, "off"] : [];
+  const ghost: GhostChoice | undefined = ghostChoices.includes(settings.ghost) ? settings.ghost : ghostChoices[0];
   const [editingMinute, setEditingMinute] = useState<number>();
   const settingsOpen = editingMinute !== undefined;
   const fovKey = playing && cameraView === "driver" ? "driverFov" : "fov";
@@ -639,6 +648,8 @@ export default function Drive({ loading }: { loading: LoadingPreview }) {
             mode={settings.mode}
             manual={manualFor(settings.mode, settings.transmission)}
             onMode={(mode) => setSettings({ ...settings, mode })}
+            ghost={ghost}
+            onGhost={() => setSettings({ ...settings, ghost: ghostChoices[(ghostChoices.indexOf(ghost) + 1) % ghostChoices.length] })}
             onPlay={() => {
               viewer.drive.trip.beginRun();
               setPlaying(true);

@@ -6,6 +6,7 @@ import { compact } from "@/components/flagstaff/assets";
 import { DEFAULT_MINUTES } from "@/components/flagstaff/astronomy";
 import { DEFAULT_DRIVER_FOV, DEFAULT_FOV, MAX_FOV, MIN_FOV } from "@/components/flagstaff/chase";
 import type { DrivingMode } from "@/components/flagstaff/game";
+import type { GhostChoice } from "@/components/flagstaff/ghost";
 import { sceneURL } from "@/components/flagstaff/loading";
 import { canShiftByHand, manualFor, shiftingEnabled, type Transmission } from "@/components/flagstaff/shifting/state";
 import bounds from "../public/flagstaff/relief.json";
@@ -19,10 +20,11 @@ export type Settings = {
   driverFov: number;
   minutes: number;
   volume: number;
+  ghost: GhostChoice;
 };
 
 const defaultSettings: Settings = {
-  mode: "realism", transmission: "manual", units: "mph", fov: DEFAULT_FOV, driverFov: DEFAULT_DRIVER_FOV, minutes: DEFAULT_MINUTES, volume: 25,
+  mode: "realism", transmission: "manual", units: "mph", fov: DEFAULT_FOV, driverFov: DEFAULT_DRIVER_FOV, minutes: DEFAULT_MINUTES, volume: 25, ghost: "easy",
 };
 const storageKey = "flagstaff.settings";
 const bindings = [
@@ -70,6 +72,7 @@ export function readSettings(): Settings {
       minutes: Number.isInteger(minutes) && minutes >= 0 && minutes < 1440 ? minutes : DEFAULT_MINUTES,
       volume: Number.isInteger(saved?.volume) && saved.volume >= 0 && saved.volume <= 100
         ? saved.volume : defaultSettings.volume,
+      ghost: defaultSettings.ghost,
     };
   } catch {
     return { ...defaultSettings, mode };
@@ -81,7 +84,7 @@ export function useSettings() {
   function update(next: Settings) {
     setSettings(next);
     try {
-      // Driving mode lasts through Home and Play, but resets on page load.
+      // Driving mode and the ghost last through Home and Play, but reset on page load.
       const { transmission, units, fov, driverFov, minutes, volume } = next;
       localStorage.setItem(storageKey, JSON.stringify({
         transmission, units, fov, driverFov, fovDefault: DEFAULT_FOV, minutes, minutesDefault: DEFAULT_MINUTES, volume,
@@ -277,12 +280,16 @@ export function LoadingScreen({ preview, ready, onFinish }: {
 }
 
 export function DrivingKeys({ dismissed, remind, manual }: { dismissed?: boolean; remind?: boolean; manual: boolean }) {
-  const shiftKeys = (
-    <>
-      <span><kbd title="Downshift">{"<"}</kbd>Downshift</span>
-      <span><kbd title="Upshift">{">"}</kbd>Upshift</span>
-    </>
-  );
+  // Hidden shift keys keep their place, so the other keys never move.
+  const shiftKeys = (hidden = false) => {
+    const className = hidden ? styles.unused : undefined;
+    return (
+      <>
+        <span className={className}><kbd title="Downshift">{"<"}</kbd>Downshift</span>
+        <span className={className}><kbd title="Upshift">{">"}</kbd>Upshift</span>
+      </>
+    );
+  };
   const drive = (
     <>
       <span><kbd title="Gas">W</kbd>Gas</span>
@@ -295,7 +302,7 @@ export function DrivingKeys({ dismissed, remind, manual }: { dismissed?: boolean
     <div className={`${styles.keys} ${styles.guide}`} aria-hidden={dismissed} role="group" aria-label="Driving controls">
       {drive}
       <span className={styles.space}><kbd title="Handbrake">Space</kbd>Handbrake</span>
-      {manual && shiftKeys}
+      {shiftKeys(!manual)}
     </div>
   ) : (
     <div className={styles.keys} aria-hidden={dismissed} role="group" aria-label="Driving controls">
@@ -312,10 +319,51 @@ export function DrivingKeys({ dismissed, remind, manual }: { dismissed?: boolean
           className={`${styles.keys} ${styles.guide}`} aria-hidden={!remind || !dismissed}
           role="group" aria-label="Shift controls"
         >
-          {shiftKeys}
+          {shiftKeys()}
         </div>
       )}
     </div>
+  );
+}
+
+const ghostBody = "M5 20V10.5a7 7 0 0 1 14 0V20l-2.33-1.8-2.34 1.8L12 18.2 9.67 20l-2.34-1.8Z";
+const ghostEyes = "M9.5 8.8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm5 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z";
+
+const ghostFlame = "M5 20V12.5c0-2.6 1-4.3 2.6-6.3.2 1.3.7 2.2 1.5 2.7C9.3 6 10.8 3.6 13.4 2c-.3 2.3.4 4 1.6 5.2.6-.6 1-1.4 1.1-2.4C18 6.8 19 9.6 19 12.5V20l-2.33-1.8-2.34 1.8L12 18.2 9.67 20l-2.34-1.8Z";
+const ghostFlameEyes = "M7.8 11.4 11.1 12.6C11 13.9 10.3 14.6 9.4 14.6 8.4 14.6 7.8 13.8 7.8 12.6ZM16.2 11.4 12.9 12.6C13 13.9 13.7 14.6 14.6 14.6 15.6 14.6 16.2 13.8 16.2 12.6Z";
+const ghostNames = { easy: "Easy", hard: "Hard", off: "Off" };
+
+// Each press moves to the next choice.
+function GhostToggle({ choice, onNext }: { choice: GhostChoice; onNext: () => void }) {
+  const label = `AI ghost: ${ghostNames[choice]}`;
+  const [body, eyes] = choice === "hard" ? [ghostFlame, ghostFlameEyes] : [ghostBody, ghostEyes];
+  return (
+    <button className={styles.ghost} data-ghost={choice} aria-label={label} title={label} onClick={onNext}>
+      <svg
+        width="22" height="22" viewBox="0 0 24 24" aria-hidden
+        fill="none" stroke="currentColor" strokeWidth="1.8"
+        strokeLinecap="round" strokeLinejoin="round"
+      >
+        {choice !== "off" ? (
+          <>
+            <path d={body + eyes} fill="currentColor" fillRule="evenodd" stroke="none" />
+            <path d={body} />
+          </>
+        ) : (
+          <>
+            <mask id="ghost-slash">
+              <rect width="24" height="24" fill="#fff" stroke="none" />
+              <path d="M3 3l18 18" stroke="#000" strokeWidth="5.5" />
+            </mask>
+            <g mask="url(#ghost-slash)">
+              <path d={ghostBody} />
+              <path d="M9.5 10.4h.01M14.5 10.4h.01" strokeWidth="2.8" />
+            </g>
+            <path d="M3 3l18 18" />
+          </>
+        )}
+      </svg>
+    </button>
   );
 }
 
@@ -323,6 +371,8 @@ type HomeProps = {
   mode: DrivingMode;
   manual: boolean;
   onMode: (mode: DrivingMode) => void;
+  ghost?: GhostChoice; // Undefined when no ghost is available.
+  onGhost: () => void;
   onPlay: () => void;
   onShowroom: () => void;
   onOpenSettings: () => void;
@@ -332,6 +382,8 @@ export default function Home({
   mode,
   manual,
   onMode,
+  ghost,
+  onGhost,
   onPlay,
   onShowroom,
   onOpenSettings,
@@ -367,10 +419,13 @@ export default function Home({
           </label>
         ))}
       </div>
-      <button className={styles.play} onClick={onPlay}>
-        <Play size={16} fill="currentColor" aria-hidden />
-        Play
-      </button>
+      <div className={styles.start}>
+        <button className={styles.play} onClick={onPlay}>
+          <Play size={16} fill="currentColor" aria-hidden />
+          Play
+        </button>
+        {ghost !== undefined && <GhostToggle choice={ghost} onNext={onGhost} />}
+      </div>
       <DrivingKeys manual={manual} />
     </div>
   );
