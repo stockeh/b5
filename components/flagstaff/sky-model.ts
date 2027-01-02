@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { pacedSky } from "./r5/profile-sky";
 import { fittedDaylight, spectralAtmosphere } from "./lighting-switch";
 import { atmosphereLookup, atmosphereTable } from "./atmosphere-model";
 import { calibratedDome, lowSunShare } from "./daylight";
@@ -211,7 +212,7 @@ function spectralTable() {
     }
   });
   const uniforms: SkyUniforms = { skyTable: { value: live.texture }, skySlice: { value: 0 }, skyGain: { value: new THREE.Vector4(1, 1, 0, 1) }, ...live.uniforms };
-  return { uniforms, update: live.update, dispose() { live.texture.dispose(); } };
+  return { uniforms, update: pacedSky(live.update), dispose() { live.texture.dispose(); } };
 }
 
 function createTable() {

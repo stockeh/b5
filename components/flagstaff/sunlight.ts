@@ -2,9 +2,12 @@ import * as THREE from "three";
 import type { ridgeShadows } from "./atmosphere";
 import { isEnamel } from "@/cars/1998b5a4/app/b5/pearl";
 import { aimHeadlamp, dippedBeams } from "./headlamps";
+import { matchCanopyShadow } from "./r5/popping";
+import { bindHandoff, shadeAtlas } from "./r5/handoff";
 import { smooth } from "./smooth-switch";
 import { skipDarkLamps } from "./smooth-lights";
 import { contactLight } from "./contact-light";
+import { sceneryLight } from "./r5/scenery-light";
 import { groundBounce, indirectLight } from "./ground-bounce";
 import { chassis } from "./dynamics";
 import type { Ground } from "./game";
@@ -161,7 +164,7 @@ export async function prepareSunlight(
   const filtered = fittedDaylight && !world.mobile
     ? sampled.replace(/float spread = max\(kernel,[\s\S]*?nearShade = mix\(1\.,visibility\/float\(taps\),intensity\);/, leanShadowFilter)
     : sampled;
-  const shadows = (world.mobile ? "\n#define MOBILE_SOLAR\n" : "") + filtered
+  const shadows = (world.mobile ? "\n#define MOBILE_SOLAR\n" : "") + matchCanopyShadow(filtered, world)
     .replace("SOLAR_TAPS", "10")
     .replace("SOLAR_SIDE", world.mobile ? "3" : "5")
     .replace("PINE_RANGE", pineMeshRange(world.mobile).toFixed(1));
@@ -174,6 +177,8 @@ export async function prepareSunlight(
   const originalLight = { value: 1 };
   const canopy = await canopyShadow(world);
   const bounce = groundBounce(world, ground, canopy);
+  const scenery = sceneryLight(world, ground, canopy);
+  const wide = shadeAtlas(world, canopy);
   const wrapped = new Set<THREE.Material>();
   const depth = new Map<string, THREE.MeshDepthMaterial>();
 
@@ -259,6 +264,8 @@ export async function prepareSunlight(
         #endif
         #include <lights_fragment_end>
       `);
+      bindHandoff(wide, shader, material.alphaTest > 0 || material.alphaHash);
+      scenery.bind(shader);
       if (tire) {
         shader.uniforms.wheelPlanes = { value: wheelPlanes };
         shader.fragmentShader = "uniform vec4 wheelPlanes[4];\n" + shader.fragmentShader
@@ -355,6 +362,7 @@ export async function prepareSunlight(
       // Rocks and trees select beam casters before Three's shadow pass.
       if (lamp.intensity > 0) aimHeadlamp(lamp, lampFrame, world.mobile);
       bounce.update(lampFrame, lamp);
+      scenery.update(lampFrame);
       const origin = lampFrame.elements;
       loadedRadius.value = chassis.radius + model.position.y;
       for (let i = 0; i < wheelPose.length; i++) {

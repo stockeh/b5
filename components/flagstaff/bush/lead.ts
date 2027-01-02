@@ -9,10 +9,12 @@ import { bushLod } from "./lod";
 import { bushMaterials } from "./materials";
 import { plantBushes, prepareBushes } from "./placement";
 import { bushShading } from "./shading";
+import { prepared } from "../r5/loading-ready";
+import type { adoptBushes } from "../r5/loading-bush";
 
 const RANGE = 100, STEP = 3, MARGIN = 5, CONTACT = 56;
 // Wood area per crown, judged from the chase camera.
-const DENSITY = 1.3;
+export const DENSITY = 1.3;
 
 // Builds the bush pipeline and feeds it the plants around the camera.
 export async function bushes(world: World, land: Habitat, samples: number): Promise<Layer> {
@@ -21,15 +23,16 @@ export async function bushes(world: World, land: Habitat, samples: number): Prom
   let mark = t0;
   const lap = (name: string) => { const t = performance.now(); timing[name] = Math.round(t - mark); mark = t; };
 
-  const library = growBushes({ density: DENSITY }); lap("growth");
-  const materials = await bushMaterials(); lap("materials");
+  const baked = await prepared<ReturnType<typeof adoptBushes>>(world.signal, "bushes");
+  const library = baked?.library ?? growBushes({ density: DENSITY }); lap("growth");
+  const materials = baked?.materials ?? await bushMaterials(); lap("materials");
   const ctx: BushContext = { world, samples, land, library, materials, range: RANGE,
     shading: undefined as unknown as BushShading, grounding: undefined as unknown as BushGrounding };
   ctx.shading = bushShading(ctx); lap("shading");
   const grounding = ctx.grounding = bushGrounding(ctx);
-  if (grounding.dress) library.plants = library.plants.map(p => grounding.dress!(p, library));
+  if (grounding.dress) library.plants = baked?.dressed ?? library.plants.map(p => grounding.dress!(p, library));
   lap("grounding");
-  const renderers: BushRenderer[] = [await bushLod(ctx)];
+  const renderers: BushRenderer[] = [await bushLod(ctx, baked?.lod)];
   if (grounding.layer) renderers.push(grounding.layer(ctx));
   lap("lod");
 

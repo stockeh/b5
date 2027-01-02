@@ -1,8 +1,10 @@
+import { loadSceneryRock, sceneryRock } from "./r5/scenery-stone";
 import { cliffShader } from "./terrain-material";
 import { outcropShader } from "./terrain-gfx";
 import { landformStone } from "./landform-gfx";
 import { landform } from "./landform-switch";
 import { lodReady, middleRock } from "./landform-lod";
+import { morphRocks, nestedMiddle, rockMorphOn } from "./r5/popping-rocks";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
@@ -34,6 +36,7 @@ function reducedRock(source: THREE.BufferGeometry, shadow: boolean) {
 }
 
 export async function outcrops(world: World, lamp?: THREE.SpotLight, direct?: THREE.DirectionalLight): Promise<Layer> {
+  const stone = loadSceneryRock(world);
   const path = bakedAsset("/flagstaff/rocks.glb");
   const { request = fetch, signal } = world;
   const response = await request(path, { signal });
@@ -178,6 +181,7 @@ export async function outcrops(world: World, lamp?: THREE.SpotLight, direct?: TH
       `,
       );
   };
+  await sceneryRock(world, material, stone);
   const ground = gradeRoad(world);
   // Scale after sampling so blocks elsewhere keep their placement.
   function outcropScale(hit: ReturnType<World["nearest"]>) {
@@ -489,7 +493,7 @@ export async function outcrops(world: World, lamp?: THREE.SpotLight, direct?: TH
     caster.customDepthMaterial = depth;
     caster.count = 0;
     const group = {
-      ...near, lod, mid: landform && lod && !world.mobile ? middleRock(asset.geometry) : null, caster, shadows: 0, beam: 0,
+      ...near, lod, mid: landform && lod && !world.mobile ? (rockMorphOn(world) && nestedMiddle(asset.geometry, lod)) || middleRock(asset.geometry) : null, caster, shadows: 0, beam: 0,
       shadowSlots: [] as Block[], sunOnly: [] as Block[], firstShadowChange: Infinity,
     };
     caster.onBeforeShadow = (_renderer, _scene, _view, shadow) => {
@@ -512,6 +516,7 @@ export async function outcrops(world: World, lamp?: THREE.SpotLight, direct?: TH
     return batch;
   }) : null;
   const surfaces = distant ? [...groups, ...distant, ...(middle ?? [])] : groups;
+  if (rockMorphOn(world)) morphRocks(world.camera, material, groups, middle, distant);
   // Keep the survey resident. The only per-frame uploads are contiguous
   // prefixes for blocks in the image and those casting a nearby shadow.
   // Fit a capsule to each exposed ledge in its own rotated frame. Keep

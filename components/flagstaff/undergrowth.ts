@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { rootOcclusion } from "./forest-shadows";
 import { shadowPixel } from "./shadow-grid";
 import { bakeForms, FOOT_BAND } from "./undergrowth-forms";
+import { prepared } from "./r5/loading-ready";
 import { CELL, FIRST_GRASS, footSnow, habitat, plantBrush, plantGrass, RECORD, type VisualSnow } from "./undergrowth-habitat";
 import { growShrubs, shrubCasters, shrubs } from "./undergrowth-brush";
 import { useShrubs } from "./undergrowth-switch";
@@ -195,7 +196,8 @@ export async function undergrowth(world: World, canopy: THREE.DataTexture, visua
   const fresh = bushActive(world);
   const plants = useShrubs && !fresh ? growShrubs() : undefined;
   const collars = plants?.first.map(i => plants.plants[i].collar * .6);
-  const atlas = bakeForms(512, plants && shrubCasters(plants));
+  const early = plants ? undefined : prepared<ReturnType<typeof bakeForms>>(world.signal, "forms");
+  const atlas = (early && await early) || bakeForms(512, plants && shrubCasters(plants));
   const map = new THREE.DataTexture(atlas.levels[0].data, atlas.width, atlas.height, THREE.RGBAFormat);
   map.mipmaps = atlas.levels as unknown as THREE.CompressedTextureMipmap[];
   map.generateMipmaps = false;

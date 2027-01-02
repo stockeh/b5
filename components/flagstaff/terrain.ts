@@ -1,10 +1,13 @@
 import * as THREE from "three";
+import { terrainBands } from "./r5/profile-terrain";
+import { indexRows } from "./r5/profile-indices";
 import type { World, Layer } from "./world";
 import { gradeRoad, snowCover } from "./terrain-grade";
 import { terrainMaterial } from "./terrain-material";
 import { landform } from "./landform-switch";
 import { snowField } from "./terrain-snow";
 import { frameState } from "./smooth-state";
+import { startGround } from "./r5/ground-terrain";
 
 // Keep a vertex in its GPU slot while the grid advances. Rows and columns
 // wrap independently. Blocks of 8 × 8 keep both a northbound update and an
@@ -188,6 +191,8 @@ function clipmap(
   // The survey includes a one-sample gutter for central differences.
   const field = new Float32Array(pitch * pitch * 3);
   const ground = gradeRoad(world);
+  const refill = indexRows(world.mobile, indices, patches, pitch, column, row);
+  const bands = terrainBands(world, mesh, patches, vertices, stride, rows, cols, step, radius);
   let ox = Infinity,
     oz = Infinity;
   function slot(x: number, z: number) {
@@ -286,7 +291,8 @@ function clipmap(
     for (const p of patches) p.rank = view.forward.x * p.x + view.forward.z * p.z;
     patches.sort((a, b) => b.rank - a.rank);
     let n = 0;
-    for (const p of patches) {
+    if (refill) refill(x0, z0);
+    else for (const p of patches) {
       for (let j = p.j0; j < p.j1; j++) {
         const t = rows[j], b = rows[j + 1];
         for (let i = p.i0; i < p.i1; i++) {
@@ -302,6 +308,7 @@ function clipmap(
       p.end = n;
     }
     index.needsUpdate = true;
+    bands?.moved(ox, oz);
   }
   return { vertices, slot, update, mesh, reach: radius * step };
 }
@@ -314,6 +321,7 @@ export async function terrain(world: World, vehicle: THREE.Object3D, exposure: U
   const anchor = new THREE.Vector3();
   const view = groundView(world.camera);
   const snowLoad = landform ? snowField(world).catch(() => null) : null;
+  if (landform) startGround(world);
   const { material, depth, dispose, cache } = await terrainMaterial(world, radius, anchor, exposure);
   const snow = (await snowLoad)?.visual;
   // Keep the half-metre mesh under nearby desktop outcrops. Hold the

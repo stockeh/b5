@@ -1,10 +1,12 @@
 import * as THREE from "three";
+import { stampCache } from "./r5/profile-stamps";
 import { foundations } from "./houses";
 import { onSideRoad } from "./road-junctions";
 import { fetchData } from "./survey";
 import { useUndergrowth } from "./undergrowth-switch";
 import { bedsActive } from "./bush/grounding-terrain";
 import type { RearView, World } from "./world";
+import { prepared } from "./r5/loading-ready";
 
 // Midpoint of the 28 m transition from mesh pines to the distant atlas.
 export const pineMeshRange = (mobile: boolean) => mobile ? 65 : 108;
@@ -76,7 +78,9 @@ export function winterStand(x: number, z: number, h: number, w: number,
 export function canopyShadow(world: World) {
   const cached = canopies.get(world);
   if (cached) return cached;
-  const map = canopyData(world).then(trees => projectCanopy(world, trees));
+  const early = prepared<Uint8Array>(world.signal, "canopy");
+  const map = early ? Promise.all([canopyData(world), early]).then(([trees, baked]) => projectCanopy(world, trees, baked))
+    : canopyData(world).then(trees => projectCanopy(world, trees));
   canopies.set(world, map);
   return map;
 }
@@ -84,10 +88,11 @@ export function canopyShadow(world: World) {
 // Red is transmission along the sun direction. Green is the fraction of
 // diffuse skylight reaching the understory. A long sunrise shadow across
 // a clearing should not make the ground there look like a forest floor.
-function projectCanopy(world: World, trees: DataView) {
+export function projectCanopy(world: World, trees: DataView, baked?: Uint8Array | null) {
   const west = -5248, north = 256, spacing = world.mobile ? 4 : 2;
   const width = 6784/spacing, height = 7936/spacing;
-  const aerial = new Uint8Array(width*height*2).fill(255);
+  if (baked && baked.length !== width*height*2) baked = null;
+  const aerial = baked ?? new Uint8Array(width*height*2).fill(255);
   const sun = world.sunDirection;
   const horizontal = Math.max(.001, Math.hypot(sun.x,sun.z));
   const dx = -sun.x/horizontal, dz = -sun.z/horizontal;
@@ -124,7 +129,7 @@ function projectCanopy(world: World, trees: DataView) {
     }
   }
 
-  eachCrown(trees, (x,z,h,w) => {
+  if (!baked) eachCrown(trees, (x,z,h,w) => {
     const s = aspenArea(x,z) ? world.nearest(x,z)?.s : undefined;
     const { creek, pale, grove } = winterStand(x,z,h,w,s);
     const foliage = grove ? .46 : creek || pale ? .23 : 1;
@@ -171,7 +176,7 @@ function projectCanopy(world: World, trees: DataView) {
   // The same sky term grounds distant rooflines. Distance to actual
   // wall rectangles keeps this shade tight against the building and lets
   // the outer shoulders of the drive stay lit.
-  for (const house of foundations) {
+  if (!baked) for (const house of foundations) {
     const extent = Math.hypot(house.w,house.d)+5;
     const u = (house.x-west)/spacing-.5, v = (house.z-north)/spacing-.5;
     const range = extent/spacing;
@@ -220,6 +225,7 @@ function makeOcclusion({ mobile, height, camera, renderer }: World) {
   const stride = litter ? 4 : beds ? 2 : 1;
   const data = new Uint8Array(size*size*stride);
   const bounds = new THREE.Vector4(0,0,span,span);
+  const replay = stampCache(mobile, data, size, step, stride, height);
   const texture = new THREE.DataTexture(data,size,size,litter ? THREE.RGBAFormat : beds ? THREE.RGFormat : THREE.RedFormat);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   // Posts, trees, stones and grass stamp the map in that order. Its version is
@@ -263,6 +269,7 @@ function makeOcclusion({ mobile, height, camera, renderer }: World) {
     // where a metre does not span an integer number of texels.
     bounds.set(left, top, span, span);
     firstTexel = Math.round(left*step) + size*Math.round(top*step);
+    replay?.move(left, top, texture);
     for (let j = Math.floor(top / 64); j <= Math.floor((top + span) / 64); j++) {
       for (let i = Math.floor(left / 64); i <= Math.floor((left + span) / 64); i++) {
         const cell = supports.get(j * 1024 + i);
@@ -284,6 +291,7 @@ function makeOcclusion({ mobile, height, camera, renderer }: World) {
     const fade = imprint ? 1 : 1-THREE.MathUtils.smoothstep(Math.hypot(u-size*.5,v-size*.5),size*.27,size*.495);
     const value = 236*strength*fade*Math.min(1, radius*step*1.8);
     if (value <= 0) return;
+    if (replay && !imprint) return replay.stamp(x, z, radius, graded, r, value);
     // Distance along the ground matters on the cut banks. A circular
     // footprint in map space would stretch up steep rock faces. Posts
     // on the graded shoulder sit on a flatter bench than the raw DEM.

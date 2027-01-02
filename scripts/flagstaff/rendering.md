@@ -409,3 +409,16 @@ On capable GPUs, recognised by adapter name, large 1x windows may go past that b
 A single NaN or infinite value in the half-float frame spreads through its mip chain, and the veiling glare in the final pass shows it as a flat, hard-edged pale square. [finite-guard.ts](../../components/flagstaff/finite-guard.ts) therefore builds that chain in a separate half-resolution target and drops such values first. Glare and portrait defocus read this chain. The final pass fills a bad pixel from its neighbours, and motion blur and the sun visibility probe skip bad samples. Bad values are recognised by their exponent bits, because shader compilers may discard `isnan()` and drivers disagree on `min()` with NaN.
 
 Several likely sources are guarded where they arise. Bush shaders clamp per-vertex light that multisampling can extrapolate, and zero invalid output. `cliffWeights` falls back to equal weights when all three cancel. Half vectors and summed normals in the foliage and tail lamps avoid normalizing a zero vector.
+
+## Landscape detail and faster startup
+
+[components/flagstaff/r5](../../components/flagstaff/r5) holds a desktop-only pass over the landscape and its cost. `?r5=0` restores the earlier version, and each prefix below has its own switch, such as `?ground=0`. Phones keep the earlier path.
+
+- `ground-*`: dormant meadow grass, fallen limbs, cones and stones, needle duff and large-scale soil variation. The new soil layers join the terrain scan array and are baked into the terrain cache.
+- `scenery-*`: jointed rock cuts, dappled canopy shade and ground bounce, regrown pine forms and reshaped clouds.
+- `surface`: anti-tiling, parallax, self-shadowing and micro-shadowing in GLSL.
+- `popping*` and `handoff`: smoother rock and shadow transitions. A second, wider tree shadow map keeps distant shadows in place before trees join the live map. It shares a texture with the canopy survey.
+- `loading-*`: bakes in up to six workers, cached mesh simplification and early shader linking. Bakes that run in a worker must stay free of DOM access and of state set on the page.
+- `optimize-*` and `profile-*`: block compression for the new scans, a leaner daylight airlight, paced cloud rebakes, trimmed mirror draws and cheaper CPU culling.
+
+`pnpm test` runs the checks in `scripts/flagstaff/r5/`. `node scripts/flagstaff/r5/optimize-trace.mjs --out build/flagstaff/trace` records a per-pass frame trace, and `node scripts/flagstaff/r5/loading-bench.mjs --url http://127.0.0.1:3000/` times startup against a production preview.

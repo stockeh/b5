@@ -29,6 +29,8 @@ export function stemsOf(seg: Float32Array): Stem[] {
   return out.sort((a, b) => b.r - a.r);
 }
 
+export const keepExtent = (p: BushPlant, e: Extent) => { extents.set(p.seg, e); };
+
 // Centre and typical reach of the crown. `plant.radius` follows the
 // single longest shoot, which overstates most crowns.
 export interface Extent { x: number; z: number; r: number }

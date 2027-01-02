@@ -146,7 +146,7 @@ export function snowModel(world: World, trees: DataView | null) {
     }
     return clamp(c, 0, .95);
   }
-  return { terms, visual, index };
+  return { terms, visual, index, tiles };
 }
 
 // Chosen near a regularised least-squares fit to snow cover read from 44

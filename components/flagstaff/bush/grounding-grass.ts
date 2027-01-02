@@ -108,3 +108,23 @@ export function grassAroundBushes<T extends Cover>(world: World, list: T[], x0: 
   }
   return out;
 }
+
+// Crowns near a square tile as [x, z, radius, clearing, ...], for the
+// round 5 ground cover.
+export function bushCrowns(world: World, x0: number, z0: number, size: number) {
+  const out: number[] = [], reg = registries.get(world);
+  if (!reg) return out;
+  const pad = 3;
+  for (let i = Math.floor((x0 - pad) / BUSH_CELL); i <= Math.floor((x0 + size + pad) / BUSH_CELL); i++)
+    for (let j = Math.floor((z0 - pad) / BUSH_CELL); j <= Math.floor((z0 + size + pad) / BUSH_CELL); j++) {
+      const c = reg.source ? reg.source(i, j) : reg.cells.get(keyOf(i, j));
+      if (!c) continue;
+      for (let k = 0; k < c.length; k += INST) {
+        const x = c[k], z = c[k + 2];
+        if (x < x0 - pad || x >= x0 + size + pad || z < z0 - pad || z >= z0 + size + pad) continue;
+        const p = reg.ctx.library.plants[c[k + I.plant]];
+        out.push(x, z, Math.min(3, Math.max(.3, extentOf(p).r * c[k + I.sx])), footingOf(p).clear);
+      }
+    }
+  return out;
+}

@@ -1,6 +1,7 @@
 import type { World } from "./world";
 import { start, end } from "./course";
 import { snowField } from "./terrain-snow";
+import { prepared } from "./r5/loading-ready";
 
 // The visual snowpack is solved lazily on a 4 m lattice. Solve it for
 // the whole corridor at load, at the spacing each terrain ring reads, so
@@ -14,6 +15,16 @@ const phone = [[4, 140], [8, 270], [16, 530]];
 export async function surveySnow(world: World, report: (part: number) => Promise<void>) {
   const field = await snowField(world).catch(() => null);
   if (!field) return;
+  const early = prepared<Map<number, Float32Array>>(world.signal, "snow");
+  const tiles = early && await early;
+  if (tiles) {
+    for (const [key, tile] of tiles) {
+      const own = field.tiles.get(key);
+      if (!own) field.tiles.set(key, tile);
+      else for (let k = 0; k < tile.length; k++) if (own[k] !== own[k]) own[k] = tile[k];
+    }
+    return;
+  }
   const bands = world.mobile ? phone : desktop;
   const block = 32;
   const stations = [];

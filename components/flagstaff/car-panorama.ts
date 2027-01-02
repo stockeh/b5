@@ -9,6 +9,7 @@ import type { carProbe } from "./car-probe";
 import type { Ground } from "./game";
 import type { sunshine } from "./lighting";
 import type { World } from "./world";
+import { crownBlocks, poppingActive } from "./r5/popping";
 
 const { smoothstep, clamp } = THREE.MathUtils;
 const turn = Math.PI * 2;
@@ -451,6 +452,7 @@ ${pick(`        // Mature ponderosas keep a broad, rounded crown (forest-model.t
   }
   const order: Tree[] = [];
   let sunOpen = 1, ridgeOpen = 1;
+  const softSun = poppingActive(world);
 
   let cursor = 0, owed = 0;
   function gather() {
@@ -487,7 +489,8 @@ ${pick(`        // Mature ponderosas keep a broad, rounded crown (forest-model.t
       if (along > 0 && d <= range) {
         const off = Math.abs(x * beamDir.z - z * beamDir.x) / flat;
         const y = along / flat * beamDir.y - base;
-        if (y > t.h * .25 && y < t.h) sunOpen *= 1 - .85 * (1 - smoothstep(off, t.r * .4, t.r * 1.1));
+        if (softSun) sunOpen *= 1 - .85 * crownBlocks(along, y, off, d, t.r, t.h, range);
+        else if (y > t.h * .25 && y < t.h) sunOpen *= 1 - .85 * (1 - smoothstep(off, t.r * .4, t.r * 1.1));
       }
       let az = Math.atan2(z, x);
       if (az < 0) az += turn;

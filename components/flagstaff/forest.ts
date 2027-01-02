@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { ridgeShadows } from "./atmosphere";
-import { eachCrown, canopyData, pineMeshRange, rootOcclusion, winterStand } from "./forest-shadows";
+import { eachCrown, canopyData, canopyShadow, pineMeshRange, rootOcclusion, winterStand } from "./forest-shadows";
 import { aspen, bankTree, brush, creekTree, pine, seeded } from "./forest-model";
 import { onSideRoad } from "./road-junctions";
 import { gradeRoad } from "./terrain-grade";
@@ -17,6 +17,9 @@ import { canopyPine } from "./trees-canopy";
 import { bakeCrownLight, crownLightPars, crownRelight } from "./trees-impostor";
 import { canopySun, expandCanopy, expandCanopyShadows, shadeCanopy } from "./trees-canopy-shading";
 import { grownPine, tuftShadowGrowth } from "./trees-grow";
+import { sceneryCanopyCaster } from "./r5/scenery-light";
+import { sceneryForest, sceneryHabit } from "./r5/scenery-trees";
+import { handoffCasters } from "./r5/handoff";
 import { grownAspen } from "./trees-aspen";
 import { bakeTufts } from "./trees-tufts";
 import { expandTuftShadows, expandTufts, shadeTufts } from "./trees-shading";
@@ -786,7 +789,7 @@ export async function forest(
     leaf.customProgramCacheKey = () => "tuft-bake";
     leaf.userData.tufts = (shader: THREE.WebGLProgramParametersWithUniforms) => canopy ? expandCanopy(shader, world.mobile, samples) : expandTufts(shader, world.mobile, samples);
   }
-  const grow = (i: number, detail: boolean) => canopy ? canopyPine(i, detail, world.mobile) : grown ? grownPine(i, detail, world.mobile) : pine(i, detail, true, world.mobile, revised);
+  const grow = (i: number, detail: boolean) => canopy ? canopyPine(i, detail, world.mobile, sceneryHabit(world, i)) : grown ? grownPine(i, detail, world.mobile) : pine(i, detail, true, world.mobile, revised);
   const forms = Array.from({ length: varieties }, (_, i) => grow(i, true));
   const shared = forms.map((_, i) => grow(i, false));
   const atlas = await treeline(world, shared, bark, leaf).catch(error => {
@@ -895,7 +898,7 @@ export async function forest(
   });
   if (tuftAtlas) {
     needleDepth.map = tuftAtlas.colour;
-    needleDepth.userData.tufts = (shader: THREE.WebGLProgramParametersWithUniforms) => canopy ? expandCanopyShadows(shader, 1.15) : expandTuftShadows(shader, tuftShadowGrowth(world.mobile));
+    needleDepth.userData.tufts = (shader: THREE.WebGLProgramParametersWithUniforms) => canopy ? (expandCanopyShadows(shader, 1.15), sceneryCanopyCaster(world, shader)) : expandTuftShadows(shader, tuftShadowGrowth(world.mobile));
     needleDepth.customProgramCacheKey = () => "tuft-depth";
   }
   blendModels(distant, ranges, world, boom);
@@ -1049,7 +1052,8 @@ export async function forest(
   blendModels(ivory,ranges,world,boom);
   const quaking = grown ? grownAspen : aspen;
   const aspens = [0,1].map(i => [batch(quaking(i,false,world.mobile), ivory, 384, true, 5)]);
-  const farAspens = [0,1].map(i => [batch(quaking(i,true), ivory, 384, true, 6)]);
+  const bareAspens = [0,1].map(i => quaking(i,true));
+  const farAspens = bareAspens.map(g => [batch(g, ivory, 384, true, 6)]);
   const others = {
     creek: [[batch(creekTree(0), bark, 64, true)],
             [batch(creekTree(1), bark, 64, true)],
@@ -1080,6 +1084,7 @@ export async function forest(
     mesh, variant, x: NaN, z: NaN, shift: variant * atlasStep / varieties,
   }));
   const nearby: Tree[] = [];
+  const variety = canopy ? sceneryForest(world) : null;
   function upload(mesh: THREE.InstancedMesh) {
     if (!mesh.count) return;
     for (const attr of [mesh.instanceMatrix, mesh.instanceColor!]) {
@@ -1096,6 +1101,22 @@ export async function forest(
       mesh.count++;
     }
   }
+  function place(tree: Tree) {
+    const {x,y,z,h,w,angle,species,tint,hue,lean} = tree;
+    const width = w/widths[species];
+    scale.set(width, h/heights[species], width);
+    color.setRGB(tint*(1+.27*hue), .21+tint*.77, (.39+tint*.60)*(1-.51*hue));
+    matrix.makeRotationY(angle).scale(scale).setPosition(x,y,z);
+    matrix.elements[4] = scale.y*lean;
+    matrix.elements[6] = scale.y*hue*.081;
+    return variety?.apply(tree, matrix, color);
+  }
+  const wide = handoffCasters(world, direct, await canopyShadow(world), canopy ? tuftAtlas!.colour : null, [
+    ...shared.map((g, variant) => ({ species: "pine", variant, parts: [{ geometry: g.sprays, needles: true }, { geometry: g.bark, needles: false }] })),
+    ...bareAspens.map((geometry, variant) => ({ species: "aspen", variant, parts: [{ geometry, needles: false }] })),
+    ...others.creek.map(([mesh], variant) => ({ species: "creek", variant, parts: [{ geometry: mesh.geometry, needles: false }] })),
+  ], tree => { place(tree); return matrix; });
+  void wide?.prepare().catch(() => {});
   function populate(cells: ReturnType<typeof surveyForest>, cx: number, cz: number, profile = -1) {
     const key = bucket(cx,cz);
     const atlasOnly = profile >= 0;
@@ -1107,7 +1128,7 @@ export async function forest(
         if (!cell) continue;
         for (const tree of cell) {
           if (atlasOnly && tree.variant !== profile) continue;
-          const {x,y,z,h,w,angle,species,variant,tint,hue,lean} = tree;
+          const {x,z,species,variant} = tree;
           const dx = cx-x, dz = cz-z;
           const d2 = dx*dx + dz*dz;
           if (atlasOnly) {
@@ -1117,28 +1138,24 @@ export async function forest(
             if (d2 > limit*limit) continue;
             if (d2 <= 72*72) nearby.push(tree);
           }
-          const width = w/widths[species];
-          scale.set(width, h/heights[species], width);
-          color.setRGB(tint*(1+.27*hue), .21+tint*.77, (.39+tint*.60)*(1-.51*hue));
-          matrix.makeRotationY(angle).scale(scale).setPosition(x,y,z);
-          matrix.elements[4] = scale.y*lean;
-          matrix.elements[6] = scale.y*hue*.081;
+          const sapling = place(tree);
           if (atlasOnly) instance(far[variant]);
           else if (species === "aspen") {
             if (d2 < (middleLimit+17)**2) instance(aspens[variant]);
             if (d2 > (middleLimit-17)**2) instance(farAspens[variant]);
           } else if (species !== "pine") instance(others[species][variant]);
-          else instance(d2 < (nearLimit+1)**2 ? close[variant] : medium[variant]);
+          else instance(d2 < (nearLimit+1)**2 && !sapling ? close[variant] : medium[variant]);
         }
       }
     }
   }
   let previousX = NaN, previousZ = NaN;
   return {
-    update(_s, rear) {
+    update(_s, rear, cut) {
       // Build the spatial index during shader compilation, before the first drive.
       if (!cells) {
         cells = surveyForest(world, inventory);
+        variety?.prepare(cells);
         // Only bare aspens need the wider search beyond the local stand.
         for (const [key, trees] of cells) {
           if (trees.some(tree => tree.species === "aspen")) groves.set(key,trees);
@@ -1160,6 +1177,7 @@ export async function forest(
       // limits the maximum diagonal offset to 2.13 m, within the 3 m
       // overlap at each tier. Fades and shadows still use the live eye.
       const cx = 3*Math.round(camera.x/3), cz = 3*Math.round(camera.z/3);
+      wide?.update(cells, cut);
       const rebuild = cx !== previousX || cz !== previousZ;
       previousX = cx;
       previousZ = cz;
@@ -1209,6 +1227,7 @@ export async function forest(
       tuftAtlas?.dispose();
       crownLight?.dispose();
       roots.texture.dispose();
+      wide?.dispose();
     },
   };
 }

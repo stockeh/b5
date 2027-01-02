@@ -3,6 +3,8 @@ import type { World } from "./world";
 import { distantRidges } from "./ridge-light";
 import { distantGrass } from "./distant-grass";
 import { fillLitter, litterLayers } from "./bush/grounding-terrain";
+import { fillGround, groundLayers } from "./r5/ground-scans";
+import { shareAtlas } from "./r5/handoff";
 
 // Runtime virtual texture for the blended ground material. The near-field
 // shading (about fifteen reads and a dozen noise lookups per pixel) is
@@ -12,6 +14,8 @@ import { fillLitter, litterLayers } from "./bush/grounding-terrain";
 
 type Uniforms = Record<string, THREE.IUniform>;
 export interface CacheRing { mesh: THREE.Mesh; reach: number }
+// A lighter shader for the direct path, with its bake and live hooks.
+export interface CacheDirect { shade: string; bake: string; live: (shade: string) => string }
 
 const SIZE = 1536;
 const LEVELS = 5;
@@ -38,12 +42,12 @@ void cacheBasis(vec3 n, out vec3 t, out vec3 b) {
 const float cacheTilt = 1.6;
 `;
 
-export function terrainCache(world: World, anchor: THREE.Vector3, uniforms: Uniforms, functions: string, shade: string) {
-  try { return build(world, anchor, uniforms, functions, shade); }
+export function terrainCache(world: World, anchor: THREE.Vector3, uniforms: Uniforms, functions: string, shade: string, direct?: CacheDirect) {
+  try { return build(world, anchor, uniforms, functions, shade, direct); }
   catch (error) { console.warn(error); return null; }
 }
 
-function build(world: World, anchor: THREE.Vector3, uniforms: Uniforms, functions: string, shade: string) {
+function build(world: World, anchor: THREE.Vector3, uniforms: Uniforms, functions: string, shade: string, direct?: CacheDirect) {
   const renderer = world.renderer;
   const start = shade.indexOf("if (farBlend < 1.) {");
   const end = shade.indexOf(distantGrass);
@@ -73,6 +77,7 @@ function build(world: World, anchor: THREE.Vector3, uniforms: Uniforms, function
     outColor = vec4(sqrt(clamp(terrainColor,0.,1.)), clamp(ao,0.,1.));
     outData = vec4(clamp(vec2(dot(cd,ct),dot(cd,cb))/cacheTilt*.5+.5,0.,1.), roughnessNear, turf);
     outUnder = vec4(sqrt(clamp(underSnow,0.,1.)), snowMargin > .5 ? clamp((melt-.49)/.8+.25,0.,1.) : 0.);
+    ${direct?.bake ?? ""}
   }`;
   const bakeRange = { value: new THREE.Vector2() };
   const bakeRect = { value: new THREE.Vector4() };
@@ -97,6 +102,7 @@ function build(world: World, anchor: THREE.Vector3, uniforms: Uniforms, function
       void main(){ vViewPosition=vec3(0.,0.,bakeRange.x); vec4 diffuseColor=vec4(1.);
       ${bakeHead}${bakeNear} }`,
   });
+  shareAtlas(world, bakeMaterial);
 
   // ---------- live ----------
   const liveFns = functions.replace(/screeColor,\s*/, "") + /* glsl */ `
@@ -177,7 +183,7 @@ void cacheTap(vec2 p, float level, out vec4 c, out vec4 d) {
     }
   }
 `;
-  let liveNear = near.replaceAll("textureGrad(screeColor,", "screeTap(");
+  let liveNear = (direct ? direct.shade.slice(direct.shade.indexOf("if (farBlend < 1.) {"), direct.shade.indexOf(distantGrass)) : near).replaceAll("textureGrad(screeColor,", "screeTap(");
   if (liveNear.includes("screeColor")) throw new Error("Terrain cache: unhandled scree read");
   liveNear = swap(liveNear, "if (farBlend < 1.) {", "if (farBlend < 1. && cacheUse < 1.) {");
   liveNear = swap(liveNear, "ambient = mix(mix(ambient*surfaceAO, .93, verge), ambient, farBlend);",
@@ -298,7 +304,7 @@ void cacheTap(vec2 p, float level, out vec4 c, out vec4 d) {
   }
 
   return {
-    functions: liveFns, shade: head + live + liveNear + only + tail,
+    functions: liveFns, shade: direct ? direct.live(head + live + liveNear + only + tail) : head + live + liveNear + only + tail,
     uniforms: { groundCache: { value: store }, cacheCenter: { value: center }, cacheScale: scale, terrainScans: { value: scans } } as Uniforms,
     update,
     attach(list: CacheRing[]) {
@@ -318,7 +324,7 @@ void cacheTap(vec2 p, float level, out vec4 c, out vec4 d) {
 function foldGravel(world: World, gravel: THREE.Texture, camera: THREE.Camera) {
   const { renderer, terrainScans: src } = world;
   const n = src.image.width;
-  const scans = new THREE.DataArrayTexture(null, n, n, 5 + litterLayers(world));
+  const scans = new THREE.DataArrayTexture(null, n, n, 5 + litterLayers(world) + groundLayers(world));
   scans.source.dataReady = false;
   scans.wrapS = scans.wrapT = THREE.RepeatWrapping;
   scans.magFilter = THREE.LinearFilter; scans.minFilter = THREE.LinearMipmapLinearFilter;
@@ -338,6 +344,7 @@ function foldGravel(world: World, gravel: THREE.Texture, camera: THREE.Camera) {
   scans.mipmapsAutoUpdate = true;
   renderer.copyTextureToTexture(target.texture, scans, new THREE.Box2(new THREE.Vector2(), new THREE.Vector2(n, n)), new THREE.Vector3(0, 0, 4));
   target.dispose(); quad.geometry.dispose(); quad.material.dispose();
+  fillGround(world, scans);
   fillLitter(world, scans);
   return scans;
 }

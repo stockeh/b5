@@ -87,12 +87,18 @@ const wearOf = (p: { age?: number; vigor?: number }) => {
 
 let cached: BushMaterialSet | null = null;
 
-export function bushMaterials(): BushMaterialSet {
-  if (cached) return cached;
-  const size = 256;
+// The generated pixels, which may be baked in a worker.
+export function bakeBushMaterials(size = 256) {
   const layers = barkRecipes.map(r => bakeBark(r, size));
   const atlas = bakeAtlas();
   clearFields();
+  return { layers, atlas };
+}
+
+export function bushMaterials(baked?: ReturnType<typeof bakeBushMaterials>): BushMaterialSet {
+  if (cached) return cached;
+  const size = 256;
+  const { layers, atlas } = baked ?? bakeBushMaterials(size);
   const table = new Map<string, BushPartMaterial[]>();
   const get = (form: string, w: number, swap = "") => {
     const key = `${form}/${w}/${swap}`; let t = table.get(key);

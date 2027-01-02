@@ -3,12 +3,14 @@ import type { World } from "./world";
 import { canopyShadow, rootOcclusion } from "./forest-shadows";
 import { gravelShader } from "./gravel-shader";
 import { reliefMap } from "./terrain-relief";
+import { settle } from "./r5/loading-ready";
 import { distantRidges } from "./ridge-light";
 import { distantGrass } from "./distant-grass";
 import { groundShader } from "./terrain-gfx";
 import { landform } from "./landform-switch";
 import { terrainCache } from "./terrain-cache";
 import { landformGround } from "./landform-gfx";
+import { groundDirect, groundLive, groundTerrain } from "./r5/ground-terrain";
 import { shrubBeds } from "./undergrowth-ground";
 import { bushBeds } from "./bush/grounding-beds";
 import { bushActive } from "./bush/lead-switch";
@@ -16,6 +18,8 @@ import { bushActive } from "./bush/lead-switch";
 export async function terrainMaterial(world: World, radius: number, anchor: THREE.Vector3, exposure: Uint8Array) {
   const aerial = [world.photo("near"), world.photo("west"), world.photo("regional")];
   const canopy = await canopyShadow(world);
+  const early = settle(world.signal, "relief");
+  if (early) await early;
   const roots = rootOcclusion(world);
   const relief = reliefMap(world.grids[0], world.grids.find(grid => grid.step === 8)!,
     world.grids.find(grid => grid.step === 1 && grid.z > 4800)!, world, exposure);
@@ -45,9 +49,11 @@ export async function terrainMaterial(world: World, radius: number, anchor: THRE
     screeColor: { value: world.texture("gravel", "color") },
     wetness: world.wetness,
   };
-  const cache = landform && world.renderer && !world.mobile ? terrainCache(world, anchor, uniforms, groundFunctions, groundShade) : null;
+  if (landform) [groundFunctions, groundShade] = await groundTerrain(world, [groundFunctions, groundShade]);
+  const cache = landform && world.renderer && !world.mobile ? terrainCache(world, anchor, uniforms, groundFunctions, groundShade, groundDirect(world)) : null;
   if (cache) { groundFunctions = cache.functions; groundShade = cache.shade; }
   if (roots.beds) groundShade = groundShade.replace(distantGrass, () => distantGrass + (bushActive(world) ? bushBeds : shrubBeds));
+  groundShade = groundLive(world, groundShade);
   // Both passes use the driver's position. Using the shadow camera here
   // would make the terrain change shape as the sun moved. The final row
   // reaches the parent cell before the CPU rolls the local grid forward.

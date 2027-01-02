@@ -1,3 +1,4 @@
+import { profileLayers } from "./r5/profile-main";
 import { readScan } from "./scan";
 import { release } from "./release";
 import { displayQuality } from "./display-quality";
@@ -34,12 +35,14 @@ import { prepareSunlight } from "./sunlight";
 import { rearView } from "@/cars/1998b5a4/app/b5/rear-view";
 import { blockCompressor } from "./render-budget-bc7";
 import { compactShadowMaps, frameEnabled, renderBudget, renderBudgetEnabled } from "./render-budget";
+import { mirrorTrim } from "./r5/optimize-mirrors";
 import { smooth } from "./smooth-switch";
 import { frameState } from "./smooth-state";
 import { loadTracker, nextPaint } from "./smooth-loading";
 import { gpuIdle, warmDrive } from "./smooth-warmup";
 import { surveySnow } from "./smooth-snow";
 import { landform } from "./landform-switch";
+import { startLoading } from "./r5/loading-start";
 
 // Only the array uses these two scans. The rock layers also serve the
 // standalone outcrops and scattered stones as ordinary 2D textures.
@@ -111,11 +114,12 @@ export async function createViewer(
   const loading = new AbortController();
   const { signal } = loading;
   const cancel = () => loading.abort(parent.reason);
-  const request = progress ? measuredFetch(progress) : fetch;
+  const loader = startLoading(signal, progress ? measuredFetch(progress) : fetch, mobile, progress);
+  const request = loader?.request ?? (progress ? measuredFetch(progress) : fetch);
   const assetURL = progress ? sceneURL : (path: string) => path;
   // A Promise continuation alone cannot let the browser paint. Yield at
   // actual handoffs between expensive jobs, never to pace the byte meter.
-  const track = loadTracker(progress, mobile, landscapeScans.length + roadScans.length - Number(useGrownTrees), signal);
+  const track = loadTracker(loader?.progress ?? progress, mobile, landscapeScans.length + roadScans.length - Number(useGrownTrees), signal);
   async function stage(label: string, id?: string) {
     signal.throwIfAborted();
     if (!progress) return;
@@ -162,10 +166,12 @@ export async function createViewer(
     // Pavement can finish during landscape assembly. Fail immediately if it
     // cannot be loaded, even if another asset is still in flight.
     const pavement = scans.pavement.catch(error => loading.abort(error));
+    const surveyed = survey(signal, request), surveyedBasin = readBoulder(signal, request);
+    loader?.land(surveyed, surveyedBasin);
     const [data, model, basin, sampling] = await abortable(Promise.all([
-      survey(signal, request),
+      surveyed,
       loadCarModel(signal, request),
-      readBoulder(signal, request),
+      surveyedBasin,
       shadowSampling(renderer, signal),
       scans.landscape,
     ]), signal).finally(() => packer?.dispose());
@@ -225,6 +231,7 @@ export async function createViewer(
     cleanup.push(screenFit.dispose);
     const frame = film(world, sun);
     cleanup.unshift(frame.dispose);
+    loader?.attach(world, frame);
 
     const optimize = renderBudgetEnabled();
     const budget = mobile ? mobileRenderScale(!!recovery) : null;
@@ -438,6 +445,7 @@ export async function createViewer(
     }
 
     if (optimize) compactShadowMaps(renderer, sun.direct, car.lamp);
+    loader?.prewarm(car.model);
     if (track.active) {
       await track.enter("batch");
       car.assemble();
@@ -484,8 +492,11 @@ export async function createViewer(
     else track.begin("mirrors");
     position("play", initialSettings, 0, 0, 0, "driver");
     frame.prime();
+    const trimmed = mirror && mirrorTrim(world, car.model);
+    if (trimmed) layers.push(trimmed);
     track.end("mirrors");
     if (optimize && !mobile && world.wetness.value > 0) layers.unshift(renderBudget(world));
+    layers.push(...profileLayers(world));
     if (smooth) {
       track.begin("warm");
       await warmDrive({
@@ -499,6 +510,7 @@ export async function createViewer(
       }, track);
       track.end("warm");
     }
+    loader?.finish();
     await stage("Rendering first frame", "first");
     draw("home", initialSettings);
     if (smooth) {

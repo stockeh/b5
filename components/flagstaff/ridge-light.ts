@@ -4,7 +4,7 @@ import type { Grid, World } from "./world";
 // tiles. Reuse its sampler, so the WebGL 2 material still fits 16 units.
 // The wide survey covers all southern sightlines. The two eight-metre
 // crops restore the finer slope breaks around Walker Ranch.
-export function bakeRidgeLight(world: World, pixels: Uint8Array, stride: number) {
+export function bakeRidgeLight(world: World, pixels: Uint8Array, stride: number, baked = false) {
   const sun = world.sunDirection;
   const alongX = Math.abs(sun.x) >= Math.abs(sun.z);
   const major = alongX ? sun.x : sun.z;
@@ -12,6 +12,7 @@ export function bakeRidgeLight(world: World, pixels: Uint8Array, stride: number)
   const invMajor = 1/Math.max(.0001,Math.abs(major));
 
   function bake(grid: Grid, col: number, firstRow: number) {
+    if (baked) return;
     const { width, height, step, scale, data } = grid;
     const count = alongX ? width : height;
     const cross = alongX ? height : width;

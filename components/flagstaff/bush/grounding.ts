@@ -6,6 +6,7 @@ import { foliageLuminance, groundGlslFor, noiseTexture, seatGlsl } from "./groun
 import { surveySnow, type DrawnSnow } from "./grounding-snowpack";
 import { BED_FAR, footingOf } from "./grounding-species";
 import { litterReady, useGrounding } from "./grounding-terrain";
+import { fadeTerrainBeds } from "../r5/popping";
 import { BUSH_CELL, I, INST, type BushContext, type BushGrounding, type BushPlant, type BushRenderer, type BushSet } from "./lead-types";
 
 // Ties bushes to the ground: flared and buried stems, basal debris,
@@ -32,6 +33,7 @@ export function bushGrounding(ctx: BushContext): BushGrounding {
   const { world } = ctx;
   const roots = rootOcclusion(world);
   const map = (roots as Hooked).bedMap ?? null;
+  if (map) fadeTerrainBeds(world, BED_FAR);
   const noise = noiseTexture(), leaf = foliageLuminance(ctx.library, ctx.materials);
   const grass = registerGrass(ctx);
 

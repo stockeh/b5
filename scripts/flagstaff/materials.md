@@ -228,6 +228,31 @@ draw on [Boulder's foothill vegetation survey](https://bouldercolorado.gov/media
 and [CSU Extension's winter guide](https://sam.extension.colostate.edu/wp-content/uploads/sites/2/2025/02/WINTER-25-NEWSLETTER-1.pdf#page=4).
 Their species and precise locations are artistic estimates.
 
+## Landscape detail scans
+
+The textures in `public/flagstaff/r5/` derive only from CC0 scans from
+[Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.ambientcg.com/license/).
+They load on desktop only.
+
+| Use | File | Sources |
+| --- | --- | --- |
+| Rock cuts and cliffs | `assets/cliff-blocky-*` | [marble_cliff_03](https://polyhaven.com/a/marble_cliff_03) |
+| Small stones | `assets/stone-surface-*` | [rock_boulder_cracked](https://polyhaven.com/a/rock_boulder_cracked) |
+| Fallen limbs | `assets/bark-deadwood-*` | [bark_brown_01](https://polyhaven.com/a/bark_brown_01) |
+| Meadow grass atlas | `ground-sward` | [Foliage001](https://ambientcg.com/a/Foliage001), [Foliage002](https://ambientcg.com/a/Foliage002), [Foliage003](https://ambientcg.com/a/Foliage003), [Foliage006](https://ambientcg.com/a/Foliage006), [grass_medium_01](https://polyhaven.com/a/grass_medium_01) |
+| Straw mat | `ground-thatch-*` | [withered_grass](https://polyhaven.com/a/withered_grass), [grass_medium_01](https://polyhaven.com/a/grass_medium_01), [Ground073](https://ambientcg.com/a/Ground073) |
+| Dry soil | `ground-grit-*` | [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks) |
+| Rubble | `ground-rubble-*` | [rocks_ground_08](https://polyhaven.com/a/rocks_ground_08) |
+| Large-scale variation | `ground-macro` | [aerial_ground_rock](https://polyhaven.com/a/aerial_ground_rock), [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock), [aerial_rocks_01](https://polyhaven.com/a/aerial_rocks_01) |
+| Needle duff | `ground-duff-*` | [Ground076](https://ambientcg.com/a/Ground076), [Ground072](https://ambientcg.com/a/Ground072) |
+
+`uv run scripts/flagstaff/r5/assets.py` prepares the sets listed in
+[assets-catalog.json](r5/assets-catalog.json) as colour, normal and packed
+occlusion, roughness and height maps. `uv run scripts/flagstaff/r5/ground-bake.py`
+composes the `ground-*` textures from them. The
+[texture loader](../../components/flagstaff/r5/optimize-textures.ts) block-compresses
+opaque sets on the GPU, so shaders read only X and Y from their normal maps.
+
 ## Repeatability
 
 With the viewer running locally, run `node scripts/flagstaff/materials-seek.mjs`

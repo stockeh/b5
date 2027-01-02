@@ -8,7 +8,7 @@ import { globSync, readFileSync } from "node:fs";
 const revisions: Record<string, string> = {};
 if (process.env.NODE_ENV === "production") {
   const files = globSync([
-    "flagstaff/materials/**/*.*", "flagstaff/terrain-*.{jpg,webp}", "flagstaff/forest/bough-atlas.webp",
+    "flagstaff/materials/**/*.*", "flagstaff/r5/**/*.*", "flagstaff/terrain-*.{jpg,webp}", "flagstaff/forest/bough-atlas.webp",
     "flagstaff/elevation*.dem", "flagstaff/elevation.json", "flagstaff/route.json", "flagstaff/boulder.bin",
     "flagstaff/relief.webp", "flagstaff/sky.webp", "flagstaff/probe.webp", "flagstaff/forest/trees.bin",
     "flagstaff/rocks.glb", "flagstaff/stars.bin", "flagstaff/signs.json",

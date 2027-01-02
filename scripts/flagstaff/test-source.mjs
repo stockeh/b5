@@ -16,7 +16,7 @@ registerHooks({
     if (local && (name === "three" || name.startsWith("three/addons/")))
       return next(name, { ...context, parentURL: import.meta.url });
     if (local && name.startsWith("@/")) name = new URL(name.slice(2) + ".ts", repo).href;
-    if (local && /^\.\.?\/(?:(?:bush|glass|shifting)\/)?[\w-]+$/.test(name)) name += ".ts";
+    if (local && /^\.\.?\/(?:(?:bush|glass|shifting|r5)\/)?[\w-]+$/.test(name)) name += ".ts";
     const result = next(name, context);
     if (local && result.url.endsWith(".json"))
       return { ...result, importAttributes: { type: "json" } };

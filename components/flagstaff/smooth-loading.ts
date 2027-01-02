@@ -8,6 +8,8 @@ import { landform } from "./landform-switch";
 import { pavementUpgrade } from "./road-switch";
 import { frameEnabled } from "./render-budget-switch";
 import { secondRound } from "./round-switch";
+import { reweigh } from "./r5/loading-plan";
+import { loadingActive } from "./r5/loading-ready";
 
 // [id, typical cost in ms, title, detail]
 export type LoadTask = [id: string, cost: number, title: string, note: string];
@@ -106,7 +108,7 @@ const scenery = ["sky", "terrain", "forest", "rocks", "signs"];
 
 export function loadTracker(progress: SceneProgress | undefined, mobile: boolean, scans: number, signal: AbortSignal) {
   const meter = smooth && progress?.plan ? progress : undefined;
-  meter?.plan!(loadPlan(loadFeatures(mobile)));
+  if (meter) { const plan = loadPlan(loadFeatures(mobile)); meter.plan!(loadingActive() ? reweigh(plan) : plan); }
   meter?.step!("decode");
   let decoded = 0, paused = 0;
   const begin = (id: string) => meter?.step!(id);

@@ -56,6 +56,7 @@ Use `pnpm lint`, `pnpm type-check` and `pnpm test` for the standard checks. For 
 | Mobile startup | Run `pnpm test:startup` against a production preview in Chrome. It interrupts downloads and forces a WebGL context loss during Play, then checks that the car returns parked at the same station. |
 | Mobile shaders | Run `node scripts/flagstaff/shader-check.mjs` with Chrome and the server running. It compares five rendered frames with and without parallel compilation and checks that all deferred programs eventually link. |
 | Damage | With Chrome and `pnpm dev` running, use `pnpm test:crash`. The crash room returns 404 in production. |
+| Landscape detail | `pnpm test` includes the checks in [scripts/flagstaff/r5](../scripts/flagstaff/r5). `?r5=0` restores the [earlier landscape and loader](../scripts/flagstaff/rendering.md#landscape-detail-and-faster-startup). |
 | Glass | Run `node scripts/flagstaff/glass/laminated-check.mjs` and `node scripts/flagstaff/glass/tempered-check.mjs`. |
 | Audio | With Chrome installed, run `pnpm test:audio`. Add `--render` for the [listening checks](../scripts/flagstaff/audio.md#listening-checks). |
 | B5 model | Compare [left](http://localhost:3000/showroom?detail=FenderLeft) and [right](http://localhost:3000/showroom?detail=FenderRight) profiles. The [fender](../scripts/flagstaff/fender-check.mjs) and [mirror](../scripts/flagstaff/mirror-check.mjs) checks measure the exported geometry. |

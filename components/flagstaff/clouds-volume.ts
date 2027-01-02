@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import { compact } from "./assets";
+import { sceneryClouds } from "./r5/scenery-clouds";
 import { fittedDaylight, spectralAtmosphere } from "./lighting-switch";
 import { ambientAt, atmosphereShare, morningLift } from "./atmosphere-model";
 import { secondRound } from "./round-switch";
 import { earthRadius, sunTransmittance, transmittanceLookup, transmittanceTable } from "./clouds-air";
 import { bakeCloudNoise, fullscreen } from "./clouds-noise";
 import type { World } from "./world";
+import { r5Active } from "./r5/optimize-switch";
+import { cloudDue } from "./r5/optimize-clouds";
 
 // Volumetric clouds ray-marched through a curved shell and cached in a
 // hemispherical panorama. The sky dome, the stars and the car
@@ -485,7 +488,7 @@ export function cloudVolume() {
       drift: vec4(), climate: vec4(), layer: vec4(), sweep: vec4(), extra: vec4(), look: vec4(), dusk: { value: 0 }, after: vec4(),
     };
     const material = new THREE.ShaderMaterial({
-      uniforms: u, vertexShader: fullscreen, fragmentShader: march,
+      uniforms: u, vertexShader: fullscreen, fragmentShader: sceneryClouds(world, march),
       depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -578,6 +581,7 @@ export function cloudVolume() {
       out.set(eye.x - b.eye.x - (wind.x - b.drift.x), eye.y - b.eye.y, eye.z - b.eye.z - (wind.y - b.drift.y), baseAt(b.minutes) + .2 - eye.y);
     }
     const stale = (b: Bake) => !(b.eye.distanceToSquared(eye) < 1e-8) || b.minutes !== world.sky.minutes || !b.sun.equals(world.sky.sun);
+    const due = r5Active("optimize", world) ? (b: Bake) => cloudDue(b, eye, wind, world.sky.minutes, world.sky.sun) : stale;
 
     function texel(x: number, y: number, ch: number) {
       const i = ((x % shadeSize) + shadeSize) % shadeSize, j = ((y % shadeSize) + shadeSize) % shadeSize;
@@ -599,7 +603,7 @@ export function cloudVolume() {
           prepare(A); draw(A, 0, frames);
           slice = -1; fade = 0; B.minutes = NaN;
         } else if (!cut) {
-          if (slice < 0 && Number.isNaN(B.minutes) && stale(A)) { prepare(B); slice = 0; }
+          if (slice < 0 && Number.isNaN(B.minutes) && due(A)) { prepare(B); slice = 0; }
           if (slice >= 0) {
             draw(B, slice++, 1);
             if (slice === frames) { slice = -1; fade = 0; }

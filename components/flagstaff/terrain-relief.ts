@@ -1,20 +1,24 @@
 import * as THREE from "three";
 import type { Grid, World } from "./world";
 import { bakeRidgeLight } from "./ridge-light";
+import { preparedNow, type EarlyRelief } from "./r5/loading-ready";
 
 // Retain the one-metre exposures and the eight-metre distant ridges when
 // geometry switches to coarser grids. RG store the horizontal normal,
 // B stores shelter, A picks out broken ledges. The crops share one sampler.
 export function reliefMap(east: Grid, region: Grid, walker: Grid, world: World, exposure: Uint8Array) {
   const width = 4096, height = 1536 + 576;
-  const bytes = new Uint8Array(width * height * 4);
+  const early = preparedNow<EarlyRelief>(world.signal, "relief");
+  const baked = early && early.grids[0] === east && early.grids[1] === region && early.grids[2] === walker &&
+    early.exposure === exposure && early.bytes.length === width * height * 4 ? early.bytes : undefined;
+  const bytes = baked ?? new Uint8Array(width * height * 4);
 
   function bake(grid: Grid, col: number, row: number, x0: number, z0: number, w: number, h: number,
                 stone?: Uint8Array) {
     const { data, width: stride, step } = grid;
     // Convert metres of elevation into cell-relative rise for both grids.
     const scale = grid.scale / step;
-    for (let j = z0; j < z0 + h; j++) {
+    for (let j = baked ? z0 + h : z0; j < z0 + h; j++) {
       let k = 4 * ((j - z0 + row) * width + col);
       for (let i = j * stride + x0; i < j * stride + x0 + w; i++) {
         const gx = (data[i-1] - data[i+1]) * scale * .5;
@@ -64,7 +68,7 @@ export function reliefMap(east: Grid, region: Grid, walker: Grid, world: World, 
       }
     }
   }
-  const detailedPeaks = bakeRidgeLight(world, bytes, width);
+  const detailedPeaks = bakeRidgeLight(world, bytes, width, !!baked);
   const texture = new THREE.DataTexture(bytes, width, height);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;

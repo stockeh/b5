@@ -9,6 +9,7 @@ import type { AssetFetch } from "./loading";
 import type { World, Layer } from "./world";
 import { roadsideRealism, hash } from "./roadside-finish";
 import { retroSheet, tagSheet, tagRise, sheetArray, postSteel, consolidate } from "./roadside-signs";
+import { legendContext } from "./r5/loading-canvas";
 
 interface Sign {
   x: number;
@@ -98,7 +99,7 @@ function enamel(sign: Sign, left: boolean) {
   const ink = parking ? "#b22a23" : mile || phone ? "#efefdc" : "#13130f";
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
-  const c = canvas.getContext("2d")!;
+  const c = legendContext(canvas);
   c.translate(128, 128);
   c.scale(2.55, 2.55);
   c.fillStyle = warning ? "#ffbd28" : mile ? "#365c49" : phone ? "#155888" : "#f0eee2";

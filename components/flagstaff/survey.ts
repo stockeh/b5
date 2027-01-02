@@ -177,7 +177,10 @@ async function elevation(signal: AbortSignal, request: AssetFetch = fetch) {
       return { ...grid, data };
     }),
   );
+  return heightField(grids);
+}
 
+export function heightField(grids: Grid[]) {
   function height(x: number, z: number) {
     for (const grid of grids) {
       const fx = (x - grid.x) / grid.step,

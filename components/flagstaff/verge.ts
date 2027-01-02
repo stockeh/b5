@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { vergeCuller } from "./r5/profile-verge";
 import { canopyShadow, rootOcclusion } from "./forest-shadows";
 import { landform } from "./landform-switch";
 import { onSideRoad } from "./road-junctions";
@@ -11,6 +12,7 @@ import { useUndergrowth } from "./undergrowth-switch";
 import { grassAroundBushes } from "./bush/grounding-grass";
 import { revisedVegetation } from "./vegetation-switch";
 import type { Layer, World } from "./world";
+import { enrichVerge, groundCover } from "./r5/ground-cover";
 
 // Seed by map location, so the same tuft grows back after a long jump.
 function generator(seed: number) {
@@ -505,7 +507,7 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
   const grown = useUndergrowth && !mobile && !!world.renderer;
   // Place cover against the snow the terrain draws.
   const visualSnow = grown && landform ? (await snowField(world).catch(() => null))?.visual : undefined;
-  const baked = grown ? await undergrowth(world, canopy, visualSnow, samples) : undefined;
+  const baked = grown ? await groundCover(world, canopy, visualSnow, samples, triangle) ?? await undergrowth(world, canopy, visualSnow, samples) : undefined;
   const { width, height: rows, data } = canopy.image;
   const boundsMap = canopy.userData.bounds as THREE.Vector4;
   function shadeAt(x: number, z: number) {
@@ -837,7 +839,8 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
       samples.push(plant);
     }
     if (!baked) return samples;
-    return grassAroundBushes(world, samples, i * tile, j * tile, tile, (kind, x, y, z, angle, align, sx, sy, sz, r, g, b) =>
+    return grassAroundBushes(world, enrichVerge(world, samples, i * tile, j * tile, tile, (kind, x, y, z, angle, align, sx, sy, sz, r, g, b, reach) =>
+      Object.assign(sampleAt(kind, x, y, z, angle, align, new THREE.Vector3(sx, sy, sz), new THREE.Color(r, g, b), reach), { footprint: [] })), i * tile, j * tile, tile, (kind, x, y, z, angle, align, sx, sy, sz, r, g, b) =>
       sampleAt(kind, x, y, z, angle, align, new THREE.Vector3(sx, sy, sz), new THREE.Color(r, g, b)));
   }
 
@@ -856,6 +859,23 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
   const stride = span * 2 + 1;
   const tiles = new Array<Sample[]>(stride * stride);
   const tileKeys = new Int32Array(tiles.length).fill(-2147483648);
+  type Kind = (typeof batches)[Sample["type"]];
+  function measure(sample: Sample, group: Kind = batches[sample.type], limit = radius * group.range) {
+    const { range } = group;
+    const variation = (sample.scale.x * 101 + sample.scale.z * 37) % 1;
+    const reach = (sample.reach ?? limit + (range === 1 ? 2 : limit * .71 * (1 - range)) * variation)
+      * (group.distant ? bladeReach : 1);
+    const perennial = group === batches.bearberry || group === batches.juniper ||
+      group === batches.scrub || group === batches.thicket;
+    sample.reach = group.distant ? (baked ? .65 : .88) * reach : reach;
+    sample.horizon = group.distant || perennial ? reach + radius * (.27 + .23 * variation) : reach;
+  }
+  function seat(sample: Sample) {
+    sample.contact = triangle(sample.position.x, sample.position.z, slope);
+    slope.set(-slope.x * sample.alignment, 1, -slope.z * sample.alignment).normalize();
+    sample.rotation.premultiply(tilt.setFromUnitVectors(up, slope));
+  }
+  const culler = vergeCuller<Sample>(mobile, radius, batches, roots, measure, seat);
   return {
     update(_s, rear, cut) {
       baked?.update?.(_s, rear, cut);
@@ -874,6 +894,7 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
       lastView.copy(matrix);
       frustum.setFromProjectionMatrix(matrix);
       for (const group of groups) group.mesh.count = group.added = 0;
+      culler?.begin(position, frustum, rear, stamp, cut);
       for (let i = cx - span; i <= cx + span; i++) {
         const row = ((i % stride + stride) % stride) * stride;
         for (let j = cz - span; j <= cz + span; j++) {
@@ -888,6 +909,7 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
             tiles[cell] = populate(i, j);
             tileKeys[cell] = key;
           }
+          if (culler) { culler.tile(cell, tiles[cell]); continue; }
           for (const sample of tiles[cell]) {
             const group = batches[sample.type];
             const { range } = group;
@@ -897,16 +919,8 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
             // Use existing variation so this never changes the sequence of
             // random draws, the root positions or the full-size near range.
             const limit = radius * range;
-            if (sample.horizon === undefined) {
-              const variation = (sample.scale.x * 101 + sample.scale.z * 37) % 1;
-              const reach = (sample.reach ?? limit + (range === 1 ? 2 : limit * .71 * (1 - range)) * variation)
-                * (group.distant ? bladeReach : 1);
-              const perennial = group === batches.bearberry || group === batches.juniper ||
-                group === batches.scrub || group === batches.thicket;
-              sample.reach = group.distant ? (baked ? .65 : .88) * reach : reach;
-              sample.horizon = group.distant || perennial ? reach + radius * (.27 + .23 * variation) : reach;
-            }
-            if (distanceSq >= sample.horizon ** 2) continue;
+            if (sample.horizon === undefined) measure(sample, group, limit);
+            if (distanceSq >= sample.horizon! ** 2) continue;
             const distance = Math.sqrt(distanceSq);
             const reach = sample.reach!;
             const sparse = group.distant && distance >= reach;
@@ -914,7 +928,7 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
             const { mesh } = target;
             if (mesh.count === mesh.instanceMatrix.count) continue;
             const start = Math.min(limit, reach) * .60;
-            const fade = 1 - THREE.MathUtils.smoothstep(distance, group.distant ? reach : start, sample.horizon);
+            const fade = 1 - THREE.MathUtils.smoothstep(distance, group.distant ? reach : start, sample.horizon!);
             if (fade < .01) continue;
             bounds.center.copy(sample.position);
             if (stamp) {
@@ -925,11 +939,7 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
             if (!frustum.intersectsSphere(bounds) && !rear?.intersectsSphere(bounds)) continue;
             // Cache the fine grid contact only after the sample enters view.
             // On the cut slope even 2 cm can leave a pebble hanging in air.
-            if (sample.contact === undefined) {
-              sample.contact = triangle(sample.position.x, sample.position.z, slope);
-              slope.set(-slope.x * sample.alignment, 1, -slope.z * sample.alignment).normalize();
-              sample.rotation.premultiply(tilt.setFromUnitVectors(up, slope));
-            }
+            if (sample.contact === undefined) seat(sample);
             mesh.count++;
             const fine = group.distant ? 1 - THREE.MathUtils.smoothstep(distance,start,reach) : 0;
             sample.cover = Math.fround(group.distant ? .5 * (fade + fine) : fade);
@@ -939,6 +949,7 @@ export async function verge(world: World, samples = 0): Promise<Layer> {
           }
         }
       }
+      culler?.end();
       for (const { mesh, coverage, slots, incoming, added, ordered } of groups) {
         // Reuse opaque instances in-place. Fill vacated slots with new
         // arrivals, then survivors from the tail if the batch shrank.

@@ -60,8 +60,8 @@ export const lodScale = (height: number) => Math.min(1.35, Math.max(.75, .72 + .
 const smooth = THREE.MathUtils.smoothstep;
 const endOf = (hybrid: boolean) => hybrid ? LOD.limbEnd : LOD.farTo;
 
-export function bushLod(ctx: BushContext): BushRenderer {
-  const { world, library, materials, shading, grounding, range } = ctx;
+// The pure part of bushLod, which may run in a worker.
+export function bakeLod({ library, materials, shading }: Pick<BushContext, "library" | "materials" | "shading">) {
   const t0 = performance.now();
   const look = readLook(materials);
   const trs = library.plants.map(p => shading.transfer(p));
@@ -72,6 +72,12 @@ export function bushLod(ctx: BushContext): BushRenderer {
   const t2 = performance.now();
   const packed = packAll(sks, trs, look, atlas);
   const t3 = performance.now();
+  return { atlas, packed, t0, t1, t2, t3 };
+}
+
+export function bushLod(ctx: BushContext, baked?: ReturnType<typeof bakeLod>): BushRenderer {
+  const { world, materials, grounding, range } = ctx;
+  const { atlas, packed, t0, t1, t2, t3 } = baked ?? bakeLod(ctx);
 
   const dataTex = table(packed.data, DATA_W, packed.rows);
   const inst = new Float32Array(MAX_PLANTS * INST_W * 4);

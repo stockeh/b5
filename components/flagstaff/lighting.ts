@@ -21,6 +21,7 @@ import { motion, shutter, type RollingGear } from "./motion";
 import { carDetail } from "./car-detail";
 import { shadowDensity } from "./shadow-grid";
 import { airlight } from "./airlight";
+import { leanAir } from "./r5/optimize-air";
 import { finiteGuard, finiteMips, guardedMips, guardedPixel } from "./finite-guard";
 import { bushCoverHaze, bushCoverOn, keepCover } from "./bush/lead-cover";
 
@@ -732,7 +733,9 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
   const scattering = airlight(world, direct, material);
   if (bushCoverOn(world)) bushCoverHaze(material);
   const plane = new THREE.PlaneGeometry(2, 2);
-  post.add(new THREE.Mesh(plane, material));
+  const quad = new THREE.Mesh(plane, material);
+  post.add(quad);
+  const lean = leanAir(world, quad, material, screen);
   // The final pass is independent of scenery, car materials and light
   // counts. Start its link while the CPU is still building the world.
   if (mobile && renderer.extensions.has("KHR_parallel_shader_compile")) renderer.compile(post, screen);
@@ -783,7 +786,7 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
           const extra = i === 0 ? renderer.compileAsync(variants, camera, scene) : undefined;
           const surfaces = renderer.compileAsync(group, camera, scene);
           renderer.setRenderTarget(null);
-          compiled = i === 0 ? Promise.all([extra, surfaces, occlusion?.prepare(), scattering?.prepare(),
+          compiled = i === 0 ? Promise.all([extra, surfaces, occlusion?.prepare(), scattering?.prepare(), lean?.prepare(),
             mips?.prepare(), renderer.compileAsync(post, screen)]) : surfaces;
         } finally {
           // Restore the target before yielding to concurrent layer work.
@@ -880,6 +883,7 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
       mips?.render(target.width, target.height);
       occlusion?.render();
       scattering?.render(target.width, target.height);
+      lean?.select();
       renderer.setRenderTarget(null);
       renderer.render(post, screen);
     },
@@ -891,6 +895,7 @@ ${fittedDaylight ? "        if (grade.w > 0.) gl_FragColor.rgb = respond(col, gl
       occlusion?.dispose();
       mips?.dispose();
       scattering?.dispose();
+      lean?.dispose();
       target.dispose();
       plane.dispose();
       material.dispose();

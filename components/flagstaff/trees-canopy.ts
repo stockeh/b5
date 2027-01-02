@@ -3,6 +3,7 @@ import { CanopyVolume } from "./forest-canopy";
 import { Surface, seeded } from "./forest-model";
 import { aggregateCount, aggregateCover, aggregateSpan, canopyExtent, canopyTiles, lateralAggregates } from "./trees-aggregate";
 import { CrownTransfer } from "./trees-transfer";
+import type { SceneryHabit } from "./r5/scenery-trees";
 
 // Hierarchical ponderosa crowns. The skeleton follows the same branching
 // rules as trees-grow.ts. Foliage is grouped along each limb: close up a
@@ -36,8 +37,8 @@ const habits = [
 
 const canopyTuning = { budget: 1150, size: .84, group: 1.2, mass: .8, fill: .9, persist: .03 };
 
-function skeleton(variant: number, mobile: boolean): Crown {
-  const habit = habits[variant];
+function skeleton(variant: number, mobile: boolean, alt?: SceneryHabit): Crown {
+  const habit = alt ?? habits[variant];
   // Same trunk line, girth and second leader as the earlier forms, so
   // hand-placed landmark trees keep their lean.
   const rand = seeded(4839 + 241 * variant);
@@ -50,7 +51,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
   const girth = .161 + .094 * rand();
   rand();
   const wind = tau * rand();
-  const second = [0, 3, 4, 6, 8].includes(variant);
+  const second = alt ? alt.fork : [0, 3, 4, 6, 8].includes(variant);
   const split = .38 + form() * .29;
   const splitAxis = polar(wind, 1.13 + form() * .89, 0);
   const sideLeader = (t: number) => leader(t).addScaledVector(splitAxis, Math.sin((t - split) / (1 - split) * 1.52));
@@ -74,7 +75,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
       sides: 5, tint: .92, cast: true, fine: false });
   }
 
-  const r = seeded(90211 + 7717 * variant);
+  const r = seeded(90211 + 7717 * variant + (alt?.seed ?? 0));
   const jitter = (s: number) => (r() - .5) * 2 * s;
 
   let limbTone = 1;
@@ -113,23 +114,26 @@ function skeleton(variant: number, mobile: boolean): Crown {
     return { p: pts[i].clone().lerp(pts[i + 1], f - i), d: pts[i + 1].clone().sub(pts[i]).normalize() };
   };
 
-  const size = .62 * canopyTuning.size;
-  const spacing = lerp(.5, .68, habit.round);
-  let y = 1.0;
+  const size = .62 * canopyTuning.size * (alt?.tuft ?? 1);
+  const spacing = lerp(.5, .68, habit.round) * (alt?.spacing ?? 1);
+  let y = 1.0, spiral = 0;
+  const spread = alt?.spread ?? 0;
   const gapSide = r() * tau;
   while (y < 11.75) {
     const t = y / 12;
     const f = (t - habit.base) / (1 - habit.base);
-    const season = .7 + .55 * r();
-    const count = f < 0 ? 1 + Math.floor(r() * 2) : 2 + Math.floor(r() * 3);
+    const season = alt ? .8 + .35 * r() : .7 + .55 * r();
+    const count = f < 0 ? 1 + Math.floor(r() * 2) : alt ? 1 + Math.floor(r() * alt.whorl) : 2 + Math.floor(r() * 3);
     const turn = r() * tau;
     for (let k = 0; k < count; k++) {
-      const a = turn + tau * (k + jitter(.3)) / count;
+      // Reshaped crowns spiral around the stem so no side stays empty.
+      const a = alt && f >= 0 ? (spiral += 2.4) + jitter(.6) : turn + tau * (k + jitter(.3)) / count;
       const lee = Math.cos(a - wind);
-      const level = t + jitter(.012);
+      const level = alt && f >= 0 ? Math.min(.975, t + jitter(spacing / 24)) : t + jitter(.012);
       const forked = second && level > split + .04 && level < .9 && lee > .2;
       const base = forked ? sideLeader(level) : leader(level);
-      if (f < 0 || r() < .04 + .08 * habit.round) {
+      if (alt && f >= 0 && alt.skip(f, a) > r()) continue;
+      if (f < 0 || r() < (alt ? .03 : .04 + .08 * habit.round)) {
         // Dead stubs and the odd longer snag below the live crown.
         if (f < 0 && r() < .7) continue;
         const len = .15 + (f < 0 ? 1.1 : .8) * r() ** 2.5;
@@ -142,24 +146,25 @@ function skeleton(variant: number, mobile: boolean): Crown {
       // Crown envelope: conical when young, ovoid to flat-topped with age.
       const cone = Math.pow(1 - f, .5);
       const ovoid = Math.pow(Math.max(0, 1 - Math.pow(f, 2.6)), .55) * (.82 + .18 * Math.sin(Math.min(1, f * 2.2) * 1.57));
-      const env = lerp(cone, ovoid, habit.round);
-      const gap = .9 + (.1 + .15 * habit.round) * Math.cos(a - gapSide + f * 7) + .12 * lee;
-      const limit = 2.5 + 1.2 * smoothstep(level, .22, .5);
-      const length = Math.min(limit, (.45 + 3.25 * env * habit.reach) * season * gap * (.65 + .6 * r()) * (forked ? .75 : 1));
+      const env = alt ? alt.envelope(f) : lerp(cone, ovoid, habit.round);
+      const gap = (.9 + (.1 + .15 * habit.round) * Math.cos(a - gapSide + f * 7) + .12 * lee) * (alt ? 1 + alt.flag * Math.cos(a) : 1);
+      const limit = alt?.limit ?? 2.5 + 1.2 * smoothstep(level, .22, .5);
+      const vary = alt ? alt.vary(r()) : .65 + .6 * r();
+      const length = Math.min(limit, (.45 + 3.25 * env * habit.reach) * season * gap * vary * (forked ? .75 : 1));
       // Young limbs leave the stem 40-50 degrees off vertical. Older
       // ones settle toward horizontal or below.
       const age = 1 - f;
-      const elevation = lerp(.75, .05, Math.pow(age, .8)) + jitter(.25);
+      const elevation = lerp(.75 - .3 * spread, .05, Math.pow(age, .8)) + (alt ? alt.rise * (1 - spread * f) + jitter(alt.scatter) : jitter(.25));
       const steps = length > 1.6 ? 5 : 3;
-      const pts = shoot(base, a, elevation, length, steps, (.15 + 1.6 * habit.droop) * age * 1.2, .5 + .8 * r(), .18);
+      const pts = shoot(base, a, elevation, length, steps, (.15 + 1.6 * habit.droop) * age * 1.2, .5 + (alt ? 1.1 - .5 * spread : .8) * r(), alt ? .3 : .18);
       // Hold the upper limbs inside the surveyed height.
       const rise = Math.max(...pts.map(p => p.y)) - base.y, room = Math.max(.1, 11.9 - base.y);
       if (rise > room) for (const p of pts) p.y = base.y + (p.y - base.y) * room / rise;
-      const rad = .010 + .015 * length * (.7 + .6 * age);
+      const rad = (.010 + .015 * length * (.7 + .6 * age)) * (alt ? .8 : 1);
       wood.push({ points: pts, radii: pts.map((_, i) => rad * (i ? 1 - .82 * i / steps : 1.2)),
-        sides: !mobile && rad > .042 ? 4 : 3, tint: .8, cast: level < .45 && rad > (mobile ? .05 : .04), fine: false });
+        sides: !mobile && rad > .042 ? 4 : 3, tint: alt ? .62 : .8, cast: level < .45 && rad > (mobile ? .05 : .04), fine: !!alt && length < 1.6 });
 
-      const vigour = clamp(.95 - .45 * age + jitter(.25), 0, 1);
+      const vigour = clamp(.95 - (alt ? .25 : .45) * age + jitter(.25), 0, 1);
       const end = along(pts, 1);
       const s = size * (.8 + .4 * r());
       // Each limb's foliage shares one exposure and vigour, so tufts
@@ -169,23 +174,23 @@ function skeleton(variant: number, mobile: boolean): Crown {
       const lush = .75 + .45 * r();
       tuft(end.p, end.d.clone().add(polar(0, 0, .35)), s * 1.05, vigour + .2, 0);
       // Needles persist several years behind the tip on vigorous limbs.
-      const persist = clamp((lerp(.78, .56, habit.round * (.4 + .6 * age)) + canopyTuning.persist) * lush, .3, .9);
-      for (let d = .3; d < Math.min(length * .6, .3 + persist); d += .28 + .1 * r()) {
+      const persist = alt ? clamp(alt.cover * lush, .4, .92) : clamp((lerp(.78, .56, habit.round * (.4 + .6 * age)) + canopyTuning.persist) * lush, .3, .9);
+      for (let d = .3; d < (alt ? length * persist : Math.min(length * .6, .3 + persist)); d += .28 + .1 * r()) {
         const back = along(pts, 1 - d / length);
-        tuft(back.p, back.d.clone().add(polar(r() * tau, .6, .5 + .3 * r())), s * .95, vigour, d < .5 ? .3 : 1);
+        tuft(back.p, back.d.clone().add(polar(r() * tau, .6, .5 + .3 * r())), s * .95, vigour, d < .5 ? .3 : alt ? .5 : 1);
       }
       // Lateral shoots at annual nodes, mostly in the outer crown.
-      const nodes = Math.max(0, Math.round(length / .28 * habit.dense * lush));
+      const nodes = Math.max(0, Math.round(length / .28 * habit.dense * lush * (1 + spread * (.5 - f))));
       for (let n = 0; n < nodes; n++) {
         const u = 1 - persist * (n + .6 + jitter(.3)) / nodes;
-        if (u < .2) break;
+        if (u < (alt ? .12 : .2)) break;
         const { p, d } = along(pts, u);
         const heading = Math.atan2(d.z, d.x);
         const pair = r() < .45 * lush ? 2 : 1;
         for (let q = 0; q < pair; q++) {
           const side = (n + q) % 2 ? 1 : -1;
           const reach = Math.min((.25 + .85 * (1 - u) + .2 * r()) * Math.min(1.2, .5 + length * .3), Math.max(.2, 12.1 - p.y));
-          const lat = shoot(p, heading + side * (.55 + .6 * r()), Math.asin(clamp(d.y, -1, 1)) * .6 + jitter(.2),
+          const lat = shoot(p, heading + side * (.55 + .6 * r()), Math.asin(clamp(d.y, -1, 1)) * .6 + (alt ? .1 + jitter(.45) : jitter(.2)),
             reach, 2, .1, .5 + .4 * r(), .1);
           const tip = along(lat, 1);
           const v = clamp(vigour + jitter(.3) - .1, 0, 1);
@@ -193,7 +198,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
           const owner = tufts[tufts.length - 1];
           for (let w = .62; w > .25 && reach * w > .18; w -= .3) {
             const mid = along(lat, w);
-            tuft(mid.p, mid.d.clone().add(polar(heading + jitter(1.8), .9, .2 + .5 * r())), s * (.7 + .3 * r()), v - .1, 1.1);
+            tuft(mid.p, mid.d.clone().add(polar(heading + jitter(1.8), .9, .2 + .5 * r())), s * (.7 + .3 * r()), v - .1, alt ? .6 : 1.1);
           }
           // A bent, tapered strip carries the side shoot into its tuft.
           tufts.push({ centre: lat[0], bend: lat[1], axis: lat[2], owner,
@@ -202,7 +207,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
         }
       }
     }
-    y += spacing * (.75 + .5 * r()) * (1 - .25 * t);
+    y += spacing * (alt && f >= 0 ? .45 + 1.1 * r() : .75 + .5 * r()) * (spread && f >= 0 ? 1 + spread * (f - .6) * .8 : 1 - .25 * t);
   }
   // Leader and its last whorls.
   limbTone = 1;
@@ -223,7 +228,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
   }
 
   const foliage = tufts.filter(c => !c.wood);
-  const T = canopyTuning;
+  const T = alt ? { ...canopyTuning, ...alt.tuning } : canopyTuning;
   const budget = Math.round(T.budget * (mobile ? .6 : 1) * (.8 + .2 * (1 - habit.base) / .8));
   const order = seeded(77 + variant);
   const keyed = foliage.map(c => ({ c, k: c.rank + .9 * order() }));
@@ -286,8 +291,8 @@ function skeleton(variant: number, mobile: boolean): Crown {
   const median = groups[groups.length >> 1].area;
   const merged: typeof groups = [];
   for (const g of groups) {
-    if (g.area < .35 * median) {
-      let best: (typeof groups)[0] | undefined, d = 1.2;
+    if (g.area < (alt ? .6 : .35) * median) {
+      let best: (typeof groups)[0] | undefined, d = alt ? 1.5 : 1.2;
       for (const h of merged) { const e = h.tufts[0].centre.distanceTo(g.tufts[0].centre); if (e < d) { d = e; best = h; } }
       if (best) { best.tufts.push(...g.tufts); best.area += g.area; continue; }
     }
@@ -316,7 +321,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
     // Size the card so its covered area matches the tufts it replaces,
     // discounted for their mutual overlap, within limits on needle scale.
     const ideal = Math.sqrt(g.area * T.fill / aggregateCover[tile]);
-    const side = clamp(lerp(ideal, Math.max(hi - lo, 1.6 * across) * 1.1, .3), aggregateSpan * .45, aggregateSpan * 1.1);
+    const side = clamp(lerp(ideal, Math.max(hi - lo, 1.6 * across) * 1.1, alt ? .25 : .3), aggregateSpan * .45, aggregateSpan * (alt?.card ?? 1.1));
     const half = side / 2;
     const mid = centre.addScaledVector(axis, (lo + hi) / 2 - .08 * half);
     const phase = g.limb.phase;
@@ -326,7 +331,7 @@ function skeleton(variant: number, mobile: boolean): Crown {
     cards.push({ centre: mid, axis, half: half * stretch, width: half / stretch, tile, flip: lateral || order() < .5 ? 1 : -1,
       value: g.limb.tone * (.93 + .14 * order()), hue, keep: true, cast: true, far: 1 + phase, rank: 0 });
   }
-  const twigs = mobile ? [] : tufts.filter(c => c.wood && alive.has(c.owner!));
+  const twigs = mobile ? [] : tufts.filter(c => c.wood && alive.has(c.owner!) && (!alt || c.centre.distanceToSquared(c.axis) > .36));
   return { trunk, wood, tufts: cards.concat(out, twigs), volume, transfer };
 }
 
@@ -421,10 +426,10 @@ function foliageGeometry(crown: Crown, detail: boolean) {
   return g;
 }
 
-export function canopyPine(variant: number, detail: boolean, mobile = false) {
-  const key = 2 * variant + (mobile ? 1 : 0);
+export function canopyPine(variant: number, detail: boolean, mobile = false, habit?: SceneryHabit) {
+  const key = 2 * variant + (mobile ? 1 : 0) + (habit ? 100 : 0);
   let crown = crowns.get(key);
-  if (!crown) crowns.set(key, crown = skeleton(variant, mobile));
+  if (!crown) crowns.set(key, crown = skeleton(variant, mobile, habit));
   const bark = new Surface(undefined, crown.volume);
   bark.mobile = mobile;
   bark.taper = mobile && !detail;
